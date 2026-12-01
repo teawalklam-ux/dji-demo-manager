@@ -1,3 +1,4 @@
+import { getApprovalActorLabel } from '@/lib/approval-chain'
 import { useState, useCallback } from 'react'
 import { itemsService } from '@/services/items.service'
 import { borrowReportService } from '@/services/borrow-report.service'
@@ -285,7 +286,7 @@ export function ReportsPage() {
                 <TableBody>
                   {approvalRecords.map(record => (
                     <TableRow key={record.id}>
-                      <TableCell className="font-medium">{record.approver?.display_name || '-'}</TableCell>
+                      <TableCell className="font-medium">{getApprovalActorLabel(record)}{record.override_actor_id && <p className="font-normal">代审原因：{record.comment}</p>}</TableCell>
                       <TableCell className="font-mono text-xs">{record.request?.request_number || '-'}</TableCell>
                       <TableCell>{record.request?.requester?.display_name || '-'}</TableCell>
                       <TableCell>{record.request?.item?.name || '-'}</TableCell>

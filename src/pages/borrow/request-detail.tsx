@@ -1,3 +1,4 @@
+import { getApprovalActorLabel } from '@/lib/approval-chain'
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -357,9 +358,9 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
                             <Badge className={badge.className}>{badge.label}</Badge>
                           </div>
                           <p className="mt-1 text-sm text-muted-foreground">
-                            {record.approver?.display_name || '待配置审批人'}
+                            {getApprovalActorLabel(record)}
                           </p>
-                          {record.comment && <p className="mt-2 whitespace-pre-wrap text-sm">{record.comment}</p>}
+                          {record.comment && <p className="mt-2 whitespace-pre-wrap text-sm">{record.override_actor_id && '代审原因：'}{record.comment}</p>}
                           {record.acted_at && (
                             <p className="mt-2 text-xs text-muted-foreground tabular-nums">
                               {formatDateTime(record.acted_at)}

@@ -91,6 +91,7 @@ export const approvalService = {
         request_id,
         chain_id,
         approver_id,
+        approver:profiles(id, display_name),
         step_level,
         action,
         comment,
@@ -161,15 +162,16 @@ export const approvalService = {
     const seen = new Map<string, ApprovalRecord>()
     for (const record of (data || [])) {
       const existing = seen.get(record.request_id)
-      if (!existing || record.step_level > existing.step_level) {
+      if (!existing || record.action === 'rejected' || (existing.action !== 'rejected' && record.step_level > existing.step_level)) {
         seen.set(record.request_id, record)
       }
     }
     return attachRequestRevokers(Array.from(seen.values()))
   },
 
-  async processApproval(requestId: string, action: 'approved' | 'rejected', comment?: string): Promise<void> {
-    const { error } = await supabase.rpc('process_approval', {
+  async processApproval(requestId: string, recordId: string, action: 'approved' | 'rejected', comment?: string): Promise<void> {
+    const { error } = await supabase.rpc('process_approval_step', {
+      p_record_id: recordId,
       p_request_id: requestId,
       p_action: action,
       p_comment: comment || null,

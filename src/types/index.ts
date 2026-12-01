@@ -200,6 +200,8 @@ export interface ApprovalRecord {
   approver_id: string
   step_level: number
   step_label?: string | null
+  override_actor_id?: string | null
+  override_actor_name?: string | null
   action: ApprovalAction | null
   comment: string | null
   acted_at: string | null

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { approvalService } from '@/services/approval.service'
+import { ApprovalActions } from '@/components/approval/approval-actions'
+import { getApprovalActorLabel } from '@/lib/approval-chain'
 import { useAuth } from '@/contexts/auth-context'
 import { toast } from 'sonner'
 import type { ApprovalRecord, ApprovalProgress } from '@/types'
@@ -62,8 +64,6 @@ export function ApprovalQueue() {
   const [pendingApprovals, setPendingApprovals] = useState<ApprovalRecord[]>([])
   const [processedApprovals, setProcessedApprovals] = useState<ApprovalRecord[]>([])
   const [processingId, setProcessingId] = useState<string | null>(null)
-  const [rejectDialogOpen, setRejectDialogOpen] = useState<string | null>(null)
-  const [rejectReason, setRejectReason] = useState('')
   const [revokeDialogOpen, setRevokeDialogOpen] = useState<string | null>(null)
   const [revokeReason, setRevokeReason] = useState('')
   const [detailDialogOpen, setDetailDialogOpen] = useState<string | null>(null)
@@ -91,38 +91,6 @@ export function ApprovalQueue() {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  const handleApprove = async (requestId: string) => {
-    setProcessingId(requestId)
-    try {
-      await approvalService.processApproval(requestId, 'approved')
-      toast.success('审批通过')
-      loadData()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  const handleReject = async (requestId: string) => {
-    if (!rejectReason.trim()) {
-      toast.error('请填写拒绝原因')
-      return
-    }
-    setProcessingId(requestId)
-    try {
-      await approvalService.processApproval(requestId, 'rejected', rejectReason.trim())
-      toast.success('已拒绝申请')
-      setRejectDialogOpen(null)
-      setRejectReason('')
-      loadData()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessingId(null)
-    }
-  }
 
   const handleRevoke = async (requestId: string) => {
     if (!revokeReason.trim()) {
@@ -339,74 +307,7 @@ export function ApprovalQueue() {
                           ) : null}
                         </DialogContent>
                       </Dialog>
-                      <Button
-                        size="sm"
-                        className="bg-green-600 hover:bg-green-700"
-                        onClick={() => handleApprove(request.id)}
-                        disabled={processingId === request.id}
-                      >
-                        {processingId === request.id && <Spinner className="mr-1 size-3" />}
-                        通过
-                      </Button>
-
-                      <Dialog
-                        open={rejectDialogOpen === record.id}
-                        onOpenChange={(open) => {
-                          if (open) setRejectDialogOpen(record.id)
-                          else {
-                            setRejectDialogOpen(null)
-                            setRejectReason('')
-                          }
-                        }}
-                      >
-                        <DialogTrigger asChild>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={processingId === request.id}
-                          >
-                            拒绝
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>拒绝申请</DialogTitle>
-                          </DialogHeader>
-                          <div className="space-y-4">
-                            <div className="space-y-2">
-                              <Label htmlFor="rejectReason">拒绝原因 *</Label>
-                              <Textarea
-                                id="rejectReason"
-                                placeholder="请输入拒绝原因"
-                                value={rejectReason}
-                                onChange={(e) => setRejectReason(e.target.value)}
-                                rows={3}
-                              />
-                            </div>
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                onClick={() => {
-                                  setRejectDialogOpen(null)
-                                  setRejectReason('')
-                                }}
-                              >
-                                取消
-                              </Button>
-                              <Button
-                                variant="destructive"
-                                onClick={() => handleReject(request.id)}
-                                disabled={processingId === request.id}
-                              >
-                                {processingId === request.id && (
-                                  <Spinner className="mr-1 size-3" />
-                                )}
-                                确认拒绝
-                              </Button>
-                            </div>
-                          </div>
-                        </DialogContent>
-                      </Dialog>
+                      <ApprovalActions record={record} onProcessed={loadData} />
                     </div>
                   </CardContent>
                 </Card>
@@ -509,9 +410,10 @@ export function ApprovalQueue() {
                         {formatDate(request.expected_return_date)}
                       </div>
                     </div>
+                    {record.override_actor_id && <p className="text-sm font-medium">{getApprovalActorLabel(record)}</p>}
                     {record.comment && (
                       <div className="text-sm">
-                        <span className="text-muted-foreground">审批意见: </span>
+                        <span className="text-muted-foreground">{record.override_actor_id ? '代审原因：' : '审批意见：'}</span>
                         {record.comment}
                       </div>
                     )}

@@ -7,18 +7,10 @@ import { useAuth } from '@/contexts/auth-context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
-import { Button } from '@/components/ui/button'
+import { ApprovalActions } from '@/components/approval/approval-actions'
 import { CircleSwapLink } from '@/components/ui/circle-swap-link'
 import { SlideActionLink } from '@/components/ui/slide-action-link'
 import { UnderlineActionLink } from '@/components/ui/underline-action-link'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import {
   Package, ArrowRightLeft, AlertTriangle, FileText,
   CheckSquare, ClipboardList, ChevronRight,
@@ -26,9 +18,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { ITEM_STATUS_MAP, BORROW_TYPE_MAP, REQUEST_STATUS_MAP } from '@/lib/constants'
-import { getErrorMessage } from '@/lib/errors'
 import type { Item, StockMovement, ApprovalRecord, BorrowRequest } from '@/types'
-import { toast } from 'sonner'
 import type { StatusDistributionDatum } from '@/components/dashboard/status-distribution-chart'
 
 const StatusDistributionChart = lazy(() => import('@/components/dashboard/status-distribution-chart')
@@ -166,11 +156,6 @@ export function Dashboard() {
   const [metricAnimationRuns, setMetricAnimationRuns] = useState({ inStock: 0, borrowed: 0, overdue: 0, monthly: 0 })
   const [chartReady, setChartReady] = useState(false)
 
-  // 快速审批状态
-  const [processingId, setProcessingId] = useState<string | null>(null)
-  const [rejectDialogOpen, setRejectDialogOpen] = useState<string | null>(null)
-  const [rejectReason, setRejectReason] = useState('')
-
   const loadCriticalData = useCallback(async () => {
     setStatsLoading(true)
     await itemsService.getStats()
@@ -264,40 +249,6 @@ export function Dashboard() {
     if (statsLoading || chartReady) return
     return scheduleDeferredTask(() => setChartReady(true), 1000)
   }, [chartReady, statsLoading])
-
-  // 快速审批 - 通过
-  async function handleApprove(requestId: string) {
-    setProcessingId(requestId)
-    try {
-      await approvalService.processApproval(requestId, 'approved')
-      toast.success('审批通过')
-      void refreshDashboardData()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  // 快速审批 - 拒绝
-  async function handleReject(requestId: string) {
-    if (!rejectReason.trim()) {
-      toast.error('请填写拒绝原因')
-      return
-    }
-    setProcessingId(requestId)
-    try {
-      await approvalService.processApproval(requestId, 'rejected', rejectReason.trim())
-      toast.success('已拒绝申请')
-      setRejectDialogOpen(null)
-      setRejectReason('')
-      void refreshDashboardData()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessingId(null)
-    }
-  }
 
   const pieData = ([
     { status: 'in_stock', name: '可用在库', value: stats.inStock },
@@ -564,23 +515,7 @@ export function Dashboard() {
                           {request.expected_borrow_date && new Date(request.expected_borrow_date).toLocaleDateString('zh-CN')}
                         </div>
                         <div className="flex items-center gap-2 pt-1">
-                          <Button
-                            size="sm"
-                            className="bg-success text-success-foreground hover:bg-success/90"
-                            onClick={() => handleApprove(request.id)}
-                            disabled={processingId === request.id}
-                          >
-                            {processingId === request.id && <Spinner className="mr-1 size-3" />}
-                            通过
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => { setRejectDialogOpen(record.id); setRejectReason('') }}
-                            disabled={processingId === request.id}
-                          >
-                            拒绝
-                          </Button>
+                          <ApprovalActions record={record} onProcessed={refreshDashboardData} />
                         </div>
                       </div>
                     )
@@ -683,47 +618,6 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-      {/* 拒绝审批弹窗 */}
-      <Dialog
-        open={!!rejectDialogOpen}
-        onOpenChange={(open) => {
-          if (!open) { setRejectDialogOpen(null); setRejectReason('') }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>拒绝申请</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="rejectReason">拒绝原因 *</Label>
-              <Textarea
-                id="rejectReason"
-                placeholder="请输入拒绝原因"
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                rows={3}
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => { setRejectDialogOpen(null); setRejectReason('') }}>
-                取消
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  const record = pendingApprovals.find(r => r.id === rejectDialogOpen)
-                  if (record?.request) handleReject(record.request.id)
-                }}
-                disabled={processingId !== null}
-              >
-                {processingId !== null && <Spinner className="mr-1 size-3" />}
-                确认拒绝
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

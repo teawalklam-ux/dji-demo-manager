@@ -1,3 +1,4 @@
+import { getApprovalActorLabel } from '@/lib/approval-chain'
 import * as XLSX from 'xlsx'
 import type { Item, BorrowRecord, ApprovalRecord } from '@/types'
 import { ITEM_STATUS_MAP, getBorrowTypeInfo } from '@/lib/constants'
@@ -53,7 +54,7 @@ export const exportService = {
 
   exportApprovalRecordsToExcel(records: ApprovalRecord[]) {
     const data = records.map(record => ({
-      '审批人': record.approver?.display_name || '',
+      '审批人': getApprovalActorLabel(record),
       '申请编号': record.request?.request_number || '',
       '申请人': record.request?.requester?.display_name || '',
       '样机名称': record.request?.item?.name || '',

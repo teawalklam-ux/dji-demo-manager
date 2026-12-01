@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import { borrowService } from '@/services/borrow.service'
 import { approvalService } from '@/services/approval.service'
+import { ApprovalActions } from '@/components/approval/approval-actions'
+import { getApprovalActorLabel } from '@/lib/approval-chain'
 import { useAuth } from '@/contexts/auth-context'
 import { toast } from 'sonner'
 import type { BorrowRequest } from '@/types'
@@ -24,13 +26,11 @@ import {
 
 export function ApprovalDetail() {
   const { id: requestId } = useParams<{ id: string }>()
-  const { isSuperAdmin } = useAuth()
+  const { user, isSuperAdmin } = useAuth()
 
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
   const [request, setRequest] = useState<BorrowRequest | null>(null)
-  const [rejectDialogOpen, setRejectDialogOpen] = useState(false)
-  const [rejectReason, setRejectReason] = useState('')
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
   const [revokeReason, setRevokeReason] = useState('')
 
@@ -51,40 +51,6 @@ export function ApprovalDetail() {
   useEffect(() => {
     loadRequest()
   }, [loadRequest])
-
-  const handleApprove = async () => {
-    if (!requestId) return
-    setProcessing(true)
-    try {
-      await approvalService.processApproval(requestId, 'approved')
-      toast.success('审批通过')
-      loadRequest()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessing(false)
-    }
-  }
-
-  const handleReject = async () => {
-    if (!requestId) return
-    if (!rejectReason.trim()) {
-      toast.error('请填写拒绝原因')
-      return
-    }
-    setProcessing(true)
-    try {
-      await approvalService.processApproval(requestId, 'rejected', rejectReason.trim())
-      toast.success('已拒绝申请')
-      setRejectDialogOpen(false)
-      setRejectReason('')
-      loadRequest()
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, '审批操作失败'))
-    } finally {
-      setProcessing(false)
-    }
-  }
 
   const handleRevoke = async () => {
     if (!requestId) return
@@ -116,10 +82,9 @@ export function ApprovalDetail() {
     return new Date(dateStr).toLocaleString('zh-CN')
   }
 
-  // 判断当前审批步骤中是否有 pending 状态的记录
-  const currentPendingRecord = request?.approval_records?.find(
-    (r) => r.action === null
-  )
+  const currentPendingRecord = request?.approval_records
+    ?.filter(record => record.acted_at === null)
+    .sort((a, b) => a.step_level - b.step_level)[0]
 
   if (loading) {
     return (
@@ -288,7 +253,7 @@ export function ApprovalDetail() {
                       <div className="flex-1 space-y-1">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium">
-                            {record.approver?.display_name || '审批人'}
+                            {getApprovalActorLabel(record)}
                           </span>
                           {statusBadge}
                         </div>
@@ -297,7 +262,7 @@ export function ApprovalDetail() {
                         </p>
                         {record.comment && (
                           <p className="text-sm text-muted-foreground">
-                            {record.comment}
+                            {record.override_actor_id && '代审原因：'}{record.comment}
                           </p>
                         )}
                         {record.acted_at && (
@@ -314,8 +279,8 @@ export function ApprovalDetail() {
         </CardContent>
       </Card>
 
-      {/* 审批操作 (仅当前审批人可见) */}
-      {currentPendingRecord && request.status !== 'approved' && request.status !== 'rejected' && request.status !== 'cancelled' && (
+      {/* 当前步骤的审批操作 */}
+      {currentPendingRecord && (isSuperAdmin || currentPendingRecord.approver_id === user?.id) && ['pending', 'partially_approved', 'renewal_requested'].includes(request.status) && (
         <Card>
           <CardHeader>
             <CardTitle>审批操作</CardTitle>
@@ -323,58 +288,7 @@ export function ApprovalDetail() {
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-3">
-              <Button
-                className="bg-green-600 hover:bg-green-700"
-                onClick={handleApprove}
-                disabled={processing}
-              >
-                {processing && <Spinner className="mr-1 size-3" />}
-                通过
-              </Button>
-
-              <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="destructive" disabled={processing}>
-                    拒绝
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>拒绝申请</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="rejectReason">拒绝原因 *</Label>
-                      <Textarea
-                        id="rejectReason"
-                        placeholder="请输入拒绝原因"
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        rows={3}
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setRejectDialogOpen(false)
-                          setRejectReason('')
-                        }}
-                      >
-                        取消
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        onClick={handleReject}
-                        disabled={processing}
-                      >
-                        {processing && <Spinner className="mr-1 size-3" />}
-                        确认拒绝
-                      </Button>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
+              <ApprovalActions key={currentPendingRecord.id} record={currentPendingRecord} onProcessed={loadRequest} />
             </div>
           </CardContent>
         </Card>
