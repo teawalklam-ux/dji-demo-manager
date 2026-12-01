@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { ScanInput } from '@/components/barcode/scan-input'
 import { FieldError } from '@/components/ui/field-error'
+import { getErrorMessage } from '@/lib/errors'
 import { clearFieldError, focusFirstFieldError, type FieldErrorMap } from '@/lib/field-errors'
 import type { Category, ItemCreateInput } from '@/types'
 
@@ -178,7 +179,7 @@ export function EditItem() {
       await itemsService.delete(id!)
       navigate('/items')
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除失败，请重试')
+      setError(getErrorMessage(err, '删除失败，请重试'))
       setDeleting(false)
     }
   }
@@ -389,7 +390,7 @@ export function EditItem() {
                       确认删除
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                      确定要删除样机「{form.name}」吗？此操作不可撤销，相关借用记录和库存变动记录也将被删除。
+                      确定要删除样机「{form.name}」及其库存变动记录吗？此操作不可撤销。有关联申请或借用记录的样机会保留。
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
