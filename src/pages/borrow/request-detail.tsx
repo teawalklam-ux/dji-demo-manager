@@ -1,3 +1,4 @@
+import { getBorrowPeriodStatus } from '@/lib/borrow-record'
 import { getApprovalActorLabel } from '@/lib/approval-chain'
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -227,7 +228,7 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
                     const lineState = line.status === 'transferred'
                       ? '已转借'
                       : line.status === 'borrowed'
-                        ? '借用中'
+                        ? (ownRecord ? getBorrowPeriodStatus(ownRecord).label : '借用中')
                         : line.status === 'returned'
                           ? '已归还'
                           : line.status === 'reserved'

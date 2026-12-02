@@ -1,3 +1,4 @@
+import { getBorrowPeriodStatus } from '@/lib/borrow-record'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { itemsService } from '@/services/items.service'
@@ -138,15 +139,6 @@ export function ItemDetail() {
     retire: '退役',
     revoke: '审批撤销',
     transfer: '转借',
-  }
-
-  const recordStatusLabels: Record<string, { label: string; color: string }> = {
-    reserved: { label: '预定', color: 'bg-violet-100 text-violet-800' },
-    active: { label: '借用中', color: 'bg-blue-100 text-blue-800' },
-    returned: { label: '已归还', color: 'bg-green-100 text-green-800' },
-    transferred: { label: '已转借', color: 'bg-amber-100 text-amber-800' },
-    overdue: { label: '逾期', color: 'bg-red-100 text-red-800' },
-    revoked: { label: '已撤销', color: 'bg-orange-100 text-orange-800' },
   }
 
   if (loading) {
@@ -326,22 +318,25 @@ export function ItemDetail() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {borrowRecords.map(record => (
-                  <TableRow key={record.id}>
-                    <TableCell>{record.borrowerName}</TableCell>
-                    <TableCell>
-                      {record.borrowType ? getBorrowTypeInfo(record.borrowType).label : '-'}
-                    </TableCell>
-                    <TableCell>{record.borrowDate}</TableCell>
-                    <TableCell>{record.dueDate}</TableCell>
-                    <TableCell>{record.returnDate || '-'}</TableCell>
-                    <TableCell>
-                      <Badge className={recordStatusLabels[record.status]?.color}>
-                        {recordStatusLabels[record.status]?.label || record.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {borrowRecords.map(record => {
+                  const period = getBorrowPeriodStatus({ status: record.status, due_date: record.dueDate })
+                  return (
+                    <TableRow key={record.id}>
+                      <TableCell>{record.borrowerName}</TableCell>
+                      <TableCell>
+                        {record.borrowType ? getBorrowTypeInfo(record.borrowType).label : '-'}
+                      </TableCell>
+                      <TableCell>{record.borrowDate}</TableCell>
+                      <TableCell>{record.dueDate}</TableCell>
+                      <TableCell>{record.returnDate || '-'}</TableCell>
+                      <TableCell>
+                        <Badge className={period.color}>
+                          {period.overdueDays > 0 ? `逾期 ${period.overdueDays} 天` : period.label}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           )}

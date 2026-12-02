@@ -1,3 +1,4 @@
+import { getBorrowPeriodStatus } from '@/lib/borrow-record'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { borrowService } from '@/services/borrow.service'
@@ -148,6 +149,7 @@ export function BorrowReturn() {
     )
   }
 
+  const { overdueDays } = getBorrowPeriodStatus(record)
   const typeInfo = BORROW_TYPE_MAP[record.borrow_type]
 
   return (
@@ -214,10 +216,10 @@ export function BorrowReturn() {
               <span className="text-muted-foreground">应还日期: </span>
               {formatDate(record.due_date)}
             </div>
-            {record.overdue_days > 0 && (
+            {overdueDays > 0 && (
               <div className="col-span-2">
                 <span className="text-muted-foreground">逾期天数: </span>
-                <Badge className="bg-red-100 text-red-800">{record.overdue_days} 天</Badge>
+                <Badge className="bg-red-100 text-red-800">{overdueDays} 天</Badge>
               </div>
             )}
           </div>

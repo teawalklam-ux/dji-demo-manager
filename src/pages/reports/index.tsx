@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from 'sonner'
 import { ITEM_STATUS_MAP, REQUEST_STATUS_MAP, getBorrowTypeInfo } from '@/lib/constants'
-import { getCurrentOverdueDays } from '@/lib/borrow-record'
+import { getBorrowPeriodStatus } from '@/lib/borrow-record'
 import type { Item, BorrowRecord, ApprovalRecord } from '@/types'
 import { Download, Search } from 'lucide-react'
 
@@ -239,33 +239,25 @@ export function ReportsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {borrowRecords.map(record => (
-                    <TableRow key={record.id}>
-                      <TableCell className="font-medium">{record.borrower?.display_name || '-'}</TableCell>
-                      <TableCell>{record.item?.name || '-'}</TableCell>
-                      <TableCell>{record.item?.model || '-'}</TableCell>
-                      <TableCell>{getBorrowTypeInfo(record.borrow_type).label}</TableCell>
-                      <TableCell>{record.borrow_date}</TableCell>
-                      <TableCell>{record.due_date}</TableCell>
-                      <TableCell>
-                        <span className={`inline-block px-2 py-0.5 rounded text-xs ${
-                          record.status === 'active' ? 'bg-blue-100 text-blue-800' :
-                          record.status === 'returned' ? 'bg-green-100 text-green-800' :
-                          record.status === 'revoked' ? 'bg-orange-100 text-orange-800' :
-                          'bg-red-100 text-red-800'
-                        }`}>
-                          {record.status === 'active'
-                            ? '借用中'
-                            : record.status === 'returned'
-                              ? '已归还'
-                              : record.status === 'revoked'
-                                ? '已撤销'
-                                : '逾期'}
-                        </span>
-                      </TableCell>
-                      <TableCell>{getCurrentOverdueDays(record)}</TableCell>
-                    </TableRow>
-                  ))}
+                  {borrowRecords.map(record => {
+                    const period = getBorrowPeriodStatus(record)
+                    return (
+                      <TableRow key={record.id}>
+                        <TableCell className="font-medium">{record.borrower?.display_name || '-'}</TableCell>
+                        <TableCell>{record.item?.name || '-'}</TableCell>
+                        <TableCell>{record.item?.model || '-'}</TableCell>
+                        <TableCell>{getBorrowTypeInfo(record.borrow_type).label}</TableCell>
+                        <TableCell>{record.borrow_date}</TableCell>
+                        <TableCell>{record.due_date}</TableCell>
+                        <TableCell>
+                          <span className={`inline-block px-2 py-0.5 rounded text-xs ${period.color}`}>
+                            {period.label}
+                          </span>
+                        </TableCell>
+                        <TableCell>{period.overdueDays}</TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>
