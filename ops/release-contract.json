@@ -1,0 +1,8 @@
+{
+  "migrations": ["20261201074554", "20261202024857"],
+  "functions": {
+    "check-overdue": 20,
+    "notify-approval": 12,
+    "monitor-return-photo-archive": 4
+  }
+}

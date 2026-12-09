@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { overdueReceipt } from '../_shared/overdue-receipt.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -23,10 +24,14 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: corsHeaders })
+
+  const runId = crypto.randomUUID()
   try {
     // Verify cron secret to prevent unauthorized calls
     const authHeader = req.headers.get('authorization')
-    if (authHeader !== `Bearer ${Deno.env.get('CRON_SECRET')}`) {
+    const cronSecret = Deno.env.get('CRON_SECRET')
+    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
       return new Response(
         JSON.stringify({ error: 'Unauthorized' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -113,8 +118,10 @@ serve(async (req) => {
     })
 
     if (uniqueRecords.length === 0) {
+      const result = overdueReceipt(0, true, { failed: false, enabled: false }, false, 0)
+      console.info(JSON.stringify({ event: 'overdue_check_receipt', runId, count: 0, ...result }))
       return new Response(
-        JSON.stringify({ message: 'No overdue records found', count: 0 }),
+        JSON.stringify({ message: 'No overdue records found', count: 0, runId, ...result }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -166,7 +173,7 @@ serve(async (req) => {
     }
 
     // Send WeCom webhook notification
-    const wecomUrl = Deno.env.get('WECOM_WEBHOOK_URL')
+    const wecomUrl = Deno.env.get('WECOM_WEBHOOK_URL')?.trim()
     // Read on each run; errors fail closed for WeCom only.
     const { data: settings, error: settingsError } = await supabase
       .from('system_settings')
@@ -181,6 +188,7 @@ serve(async (req) => {
       try {
         const wecomResponse = await fetch(wecomUrl, {
           method: 'POST',
+          signal: AbortSignal.timeout(12000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             msgtype: 'text',
@@ -202,27 +210,40 @@ serve(async (req) => {
           console.error('WeCom webhook delivery failed')
         }
       } catch (wecomError) {
-        console.error('WeCom webhook failed:', wecomError)
+        console.error('WeCom webhook failed:', wecomError instanceof Error ? wecomError.name : 'unknown')
       }
     } else if (!wecomUrl) {
       console.log('WECOM_WEBHOOK_URL not configured, skipping WeCom notification')
     }
 
+    const result = overdueReceipt(uniqueRecords.length, !notifError, {
+      failed: Boolean(settingsError || !settings),
+      enabled: settings?.overdue_wecom_notify === true,
+    }, Boolean(wecomUrl), wecomNotifiedCount)
+    // This is a result record, not a retry signal. Do not rerun the full job on 502.
+    const receipt = {
+      event: 'overdue_check_receipt', runId, count: uniqueRecords.length,
+      wecomNotifiedCount, ...result,
+    }
+    if (result.failed) console.error(JSON.stringify(receipt))
+    else console.info(JSON.stringify(receipt))
     return new Response(
       JSON.stringify({
         message: 'Overdue check completed',
+        runId,
+        ...result,
         totalOverdueCount: uniqueRecords.length,
         newlyOverdueCount: newOverdueRecords?.length || 0,
         existingOverdueCount: existingOverdueRecords?.length || 0,
         wecomNotifiedCount,
-        settingsReadFailed: Boolean(settingsError),
+        settingsReadFailed: Boolean(settingsError || !settings),
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: result.failed ? 502 : 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
-  } catch (error) {
-    console.error('Error:', error)
+  } catch {
+    console.error(JSON.stringify({ event: 'overdue_check_receipt', runId, failed: true, outcome: 'job_error' }))
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: 'Overdue check failed', runId }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }

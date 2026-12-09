@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { test } from 'node:test'
+import { overdueReceipt } from '../supabase/functions/_shared/overdue-receipt.ts'
 import { defaultReturnDate, defaultSettings, validateSettings } from '../src/lib/system-settings.ts'
 
 test('settings validate ranges, preserve zero, and exclude legacy secrets', () => {
@@ -42,12 +43,12 @@ test('settings service reads shared row, confirms saves, and surfaces RLS/networ
 })
 
 for (const scenario of [
-  { enabled: true, calls: 1, count: 1 },
-  { enabled: false, calls: 0, count: 0 },
-  { enabled: true, settingsError: true, calls: 0, count: 0 },
-  { enabled: true, missing: true, calls: 0, count: 0 },
-  { enabled: true, webhookMissing: true, calls: 0, count: 0 },
-  { enabled: true, deliveryError: true, calls: 1, count: 0 },
+  { enabled: true, calls: 1, count: 1, status: 'delivered', http: 200 },
+  { enabled: false, calls: 0, count: 0, status: 'disabled', http: 200 },
+  { enabled: true, settingsError: true, calls: 0, count: 0, status: 'settings_error', http: 502 },
+  { enabled: true, missing: true, calls: 0, count: 0, status: 'settings_error', http: 502 },
+  { enabled: true, webhookMissing: true, calls: 0, count: 0, status: 'unconfigured', http: 502 },
+  { enabled: true, deliveryError: true, calls: 1, count: 0, status: 'failed', http: 502 },
 ]) {
   test(`overdue workflow ${JSON.stringify(scenario)}`, async () => {
     let handler: (request: Request) => Promise<Response> = null!
@@ -69,15 +70,17 @@ for (const scenario of [
       }
       return query
     } }
-    new Function('serve', 'createClient', 'Deno', 'fetch', 'console', edgeSource)(
+    new Function('serve', 'createClient', 'Deno', 'fetch', 'console', 'overdueReceipt', edgeSource)(
       (callback: typeof handler) => { handler = callback }, () => client,
       { env: { get: (key: string) => key === 'WECOM_WEBHOOK_URL' && scenario.webhookMissing ? undefined : 'test' } },
       async () => { calls++; return Response.json({ errcode: scenario.deliveryError ? 400 : 0 }) },
-      { log() {}, error() {} },
+      { log() {}, info() {}, error() {} }, overdueReceipt,
     )
-    const response = await handler(new Request('https://local.test', { headers: { authorization: 'Bearer test' } }))
-    assert.equal(response.status, 200)
-    assert.equal((await response.json()).wecomNotifiedCount, scenario.count)
+    const response = await handler(new Request('https://local.test', { method: 'POST', headers: { authorization: 'Bearer test' } }))
+    assert.equal(response.status, scenario.http)
+    const receipt = await response.json()
+    assert.equal(receipt.wecomNotifiedCount, scenario.count)
+    assert.equal(receipt.wecomStatus, scenario.status)
     assert.equal(calls, scenario.calls)
     assert.ok(mutations.includes('borrow_records:update'))
     assert.ok(mutations.includes('items:update'))
