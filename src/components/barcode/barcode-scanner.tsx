@@ -192,12 +192,13 @@ export function BarcodeScanner({ open, onOpenChange, onScan, mode = 'barcode' }:
       html5Ref.current = scanner
 
       await scanner.start(
+        { facingMode: 'environment' },
         {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: scanProfile.cameraIdealWidth ?? 1920 },
-          height: { ideal: scanProfile.cameraIdealHeight ?? 1080 },
-        },
-        {
+          videoConstraints: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: scanProfile.cameraIdealWidth ?? 1920 },
+            height: { ideal: scanProfile.cameraIdealHeight ?? 1080 },
+          },
           fps: Math.max(scanProfile.html5Fps ?? 15, scanProfile.systemFps ?? 0),
           // 自适应扫描框：根据视频实际尺寸动态计算，避免小屏超出容器
           qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
@@ -359,6 +360,7 @@ export function BarcodeScanner({ open, onOpenChange, onScan, mode = 'barcode' }:
       /* eslint-enable react-hooks/set-state-in-effect */
       return
     }
+    if (error) return
 
     let cancelled = false
     const timer = setTimeout(() => {
@@ -375,7 +377,7 @@ export function BarcodeScanner({ open, onOpenChange, onScan, mode = 'barcode' }:
       cancelled = true
       clearTimeout(timer)
     }
-  }, [activeMode, open, startScanning, stopScanning])
+  }, [activeMode, error, open, startScanning, stopScanning])
 
   const handleModeChange = (nextMode: BarcodeScanMode) => {
     if (nextMode === activeMode) return
@@ -449,7 +451,7 @@ export function BarcodeScanner({ open, onOpenChange, onScan, mode = 'barcode' }:
           {error ? (
             <div className="space-y-3">
               <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
-              <Button variant="outline" onClick={startScanning} className="w-full">
+              <Button variant="outline" onClick={() => setError('')} className="w-full">
                 <Camera className="size-4 mr-2" />
                 重新尝试扫描
               </Button>
