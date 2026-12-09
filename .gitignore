@@ -31,3 +31,5 @@ test-results/
 # Only reviewed, placeholder-only templates may be committed.
 !.env.example
 !**/.env.example
+.npm-cache/
+.pw-cache/
