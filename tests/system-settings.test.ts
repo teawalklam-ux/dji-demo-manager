@@ -58,7 +58,7 @@ for (const scenario of [
     const client = { from(table: string) {
       let operation = 'select'
       const query = {
-        select() { return query }, eq() { return query }, lt() { return query }, in() { return query },
+        select() { return query }, eq() { return query }, lt() { return query }, in() { return query }, throwOnError() { return query },
         update() { operation = 'update'; return query }, insert() { operation = 'insert'; return query },
         single() { return query },
         then(resolve: (result: unknown) => unknown) {

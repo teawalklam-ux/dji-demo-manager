@@ -71,14 +71,14 @@ serve(async (req) => {
       await supabase
         .from('borrow_records')
         .update({ status: 'overdue', updated_at: new Date().toISOString() })
-        .in('id', newRecordIds)
+        .in('id', newRecordIds).throwOnError()
 
       const newItemIds = [...new Set(newOverdueRecords.map((r) => r.item_id))]
       if (newItemIds.length > 0) {
         await supabase
           .from('items')
           .update({ status: 'overdue', updated_at: new Date().toISOString() })
-          .in('id', newItemIds)
+          .in('id', newItemIds).throwOnError()
       }
     }
 
@@ -169,7 +169,7 @@ serve(async (req) => {
       .insert(notifications)
 
     if (notifError) {
-      console.error('Failed to insert notifications:', notifError)
+      console.error('Failed to insert notifications')
     }
 
     // Send WeCom webhook notification
@@ -180,7 +180,7 @@ serve(async (req) => {
       .select('overdue_wecom_notify')
       .eq('id', true)
       .single()
-    if (settingsError) console.error('Failed to read system settings:', settingsError.message)
+    if (settingsError) console.error('Failed to read system settings')
     let wecomNotifiedCount = 0
     if (!settingsError && settings?.overdue_wecom_notify === true && wecomUrl && wecomItems.length > 0) {
       const overdueList = wecomItems.join('\n')

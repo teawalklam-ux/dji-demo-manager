@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/security-scan.mjs
       - run: npm ci
       - run: npm test
       - run: npx playwright install --with-deps chromium --only-shell
