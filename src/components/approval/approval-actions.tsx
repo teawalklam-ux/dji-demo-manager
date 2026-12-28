@@ -15,13 +15,13 @@ export function ApprovalActions({ record, onProcessed }: {
   record: ApprovalRecord
   onProcessed: () => void
 }) {
-  const { user, isSuperAdmin } = useAuth()
+  const { user, profile, isSuperAdmin } = useAuth()
   const reasonId = useId()
   const [decision, setDecision] = useState<Decision | null>(null)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const delegated = record.approver_id !== user?.id
-  if (!user || (delegated && !isSuperAdmin)) return null
+  if (!user || profile?.id !== user.id || profile.status !== 'active' || record.acted_at || record.action || (delegated && !isSuperAdmin)) return null
 
   async function submit(action: Decision) {
     setSaving(true)

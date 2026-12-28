@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase'
 import { getBorrowPeriodStatus } from '@/lib/borrow-record'
 import { getApprovalActorLabel } from '@/lib/approval-chain'
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 */
@@ -377,6 +378,41 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
           </Card>
         </aside>
       </div>
+      {mode === 'admin' && <ActionTrace key={request.id} id={request.id} />}
     </div>
   )
+}
+
+const resources: Record<string,string> = {
+  borrow_requests:'工单', approval_records:'审批', borrow_records:'借还',
+  overdue_notifications:'站内通知', reservation_events:'预约通知', return_photo_archive_jobs:'照片归档',
+}
+
+type Trace = {action_id:string; parent_id:string | null; resource:string; state:string; created_at:string}
+function ActionTrace({id}:{id:string}) {
+  const [entries,setEntries] = useState<Trace[] | null>()
+  const [busy,setBusy] = useState(false)
+  async function load() {
+    setBusy(true)
+    try {
+      const {data,error} = await supabase.rpc('request_action_trace',{p_request_id:id})
+      setEntries(error ? null : data)
+    } catch { setEntries(null) }
+    finally { setBusy(false) }
+  }
+  return <Card>
+    <CardHeader className="flex flex-row items-center justify-between gap-4">
+      <CardTitle className="text-base">业务动作</CardTitle>
+      <Button variant="outline" disabled={busy} onClick={load}>{busy ? '加载中' : entries === null ? '重试' : '查看最近记录'}</Button>
+    </CardHeader>
+    {entries === null && <CardContent role="alert">动作记录加载失败</CardContent>}
+    {entries && <CardContent className="space-y-4 text-sm">
+      {!entries.length && '暂无动作记录'}
+      {entries.map((entry,index)=><div key={index} className="space-y-1 break-all">
+        <p>{resources[entry.resource]} · {entry.state} · {formatDateTime(entry.created_at)}</p>
+        <p className="font-mono text-xs">动作 ID {entry.action_id}</p>
+        {entry.parent_id && <p className="font-mono text-xs text-muted-foreground">关联 ID {entry.parent_id}</p>}
+      </div>)}
+    </CardContent>}
+  </Card>
 }

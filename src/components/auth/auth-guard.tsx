@@ -47,6 +47,9 @@ export function AuthGuard({ children, requireRole }: AuthGuardProps) {
   }
 
   // 角色检查
+  if (requireRole && (!profile || profile.status !== 'active' || profile.id !== user.id)) {
+    return <Navigate to="/" replace />
+  }
   if (requireRole && profile) {
     const hasRequiredRole = requireRole.some(role => {
       if (profile.role === 'super_admin') return true

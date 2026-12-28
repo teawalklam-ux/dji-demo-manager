@@ -59,7 +59,7 @@ export const approvalService = {
 
     // super_admin/admin 能看到所有未审批记录，其他角色只能看到自己的
     let query = supabase
-      .from('approval_records')
+      .rpc('current_approval_rows')
       .select('*, approver:profiles(*), request:borrow_requests(*, requester:profiles!borrow_requests_requester_id_fkey(*), request_items:borrow_request_items(*, item:items(*, category:categories(*)))), chain:approval_chains(*)')
       .is('acted_at', null)
       .order('created_at', { ascending: false })
@@ -85,7 +85,7 @@ export const approvalService = {
 
   async getPendingApprovalsForDashboard(userId: string, isAdmin: boolean): Promise<ApprovalRecord[]> {
     let query = supabase
-      .from('approval_records')
+      .rpc('current_approval_rows')
       .select(`
         id,
         request_id,
