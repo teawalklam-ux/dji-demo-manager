@@ -159,7 +159,7 @@ assert.match(globalCss, /\.hm-hover-toolbar:focus-within/)
 
 const itemsSource = readFileSync(join(sourceRoot, 'pages/items/index.tsx'), 'utf8')
 const itemsCss = readFileSync(join(sourceRoot, 'pages/items/items-list.css'), 'utf8')
-assert.match(itemsSource, /grid-cols-\[minmax\(0,9rem\)_minmax\(0,8rem\)\]/)
+assert.match(itemsSource, /grid shrink-0 grid-cols-2 gap-2 sm:flex/)
 assert.match(itemsSource, /import '\.\/items-list\.css'/)
 assert.match(itemsSource, /const listMotionKey = useMemo/)
 assert.match(itemsSource, /function sortableHeader/)

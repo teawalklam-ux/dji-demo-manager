@@ -100,16 +100,16 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
 
   if (!detail || loadError) {
     return (
-      <div className="hm-page mx-auto max-w-3xl space-y-5">
+      <div className="hm-page mx-auto max-w-3xl space-y-4">
         <Button variant="ghost" onClick={() => navigate(backPath)}>
-          <ArrowLeft className="mr-2 size-4" />
+          <ArrowLeft className="size-4" />
           返回列表
         </Button>
         <Card>
           <CardContent className="flex min-h-48 flex-col items-start justify-center gap-3 p-6">
             <h1 className="text-xl font-semibold">无法显示申请详情</h1>
             <p className="text-sm text-muted-foreground">{loadError || '未找到申请记录。'}</p>
-            <Button onClick={loadRequest}>重新加载</Button>
+            <Button onClick={loadRequest}>重试</Button>
           </CardContent>
         </Card>
       </div>
@@ -128,8 +128,8 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
     || detail.borrow_records.some((record) => record.status === 'returned')
 
   return (
-    <div className="hm-page mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="hm-page mx-auto max-w-5xl space-y-4 sm:space-y-6 [overflow-wrap:anywhere]">
+      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <Button variant="ghost" className="mb-3 -ml-3" onClick={() => navigate(backPath)}>
             <ArrowLeft className="mr-2 size-4" />

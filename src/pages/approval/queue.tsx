@@ -1,3 +1,4 @@
+import { ListPager } from '@/components/ui/list-pager'
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { approvalService } from '@/services/approval.service'
@@ -60,6 +61,10 @@ function getRevokeImpact(status: string) {
 
 export function ApprovalQueue() {
   const { isSuperAdmin } = useAuth()
+  const [failed,setFailed] = useState(false)
+  const [pendingPage,setPendingPage] = useState(1)
+  const [historyPage,setHistoryPage] = useState(1)
+  const size = 20
   const [loading, setLoading] = useState(true)
   const [pendingApprovals, setPendingApprovals] = useState<ApprovalRecord[]>([])
   const [processedApprovals, setProcessedApprovals] = useState<ApprovalRecord[]>([])
@@ -72,17 +77,19 @@ export function ApprovalQueue() {
   const [processedFilter, setProcessedFilter] = useState<ProcessedFilter>('all')
 
   const loadData = useCallback(async () => {
+    setFailed(false)
     setLoading(true)
     try {
       const [pending, processed] = await Promise.all([
         approvalService.getPendingApprovals(),
         approvalService.getProcessedApprovals(),
       ])
+      setPendingPage(1)
+      setHistoryPage(1)
       setPendingApprovals(pending)
       setProcessedApprovals(processed)
-    } catch (error) {
-      toast.error('加载审批列表失败')
-      console.error(error)
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -162,6 +169,13 @@ export function ApprovalQueue() {
     { key: 'revoked', label: '撤销记录', count: revokedCount },
   ]
 
+  if (failed) return <div className="hm-page space-y-4">
+    <h1 className="hm-page-title">审批队列</h1>
+    <Card role="alert" className="flex-row items-center justify-center gap-4 py-8">
+      审批队列加载失败<Button variant="outline" onClick={loadData}>重试</Button>
+    </Card>
+  </div>
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -171,12 +185,8 @@ export function ApprovalQueue() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold">审批管理</h1>
-        <p className="text-muted-foreground mt-1">审核借用申请</p>
-      </div>
-
+    <div className="hm-page space-y-4 sm:space-y-6 [overflow-wrap:anywhere]">
+      <h1 className="hm-page-title">审批队列</h1>
       <Tabs defaultValue="pending">
         <TabsList>
           <TabsTrigger value="pending">
@@ -193,26 +203,26 @@ export function ApprovalQueue() {
         {/* 待审批 */}
         <TabsContent value="pending" className="mt-4 space-y-4">
           {pendingApprovals.length === 0 ? (
-            <div className="py-12 text-center text-muted-foreground">
+            <div className="hm-data-surface py-12 text-center text-muted-foreground">
               暂无待审批申请
             </div>
           ) : (
-            pendingApprovals.map((record) => {
+            pendingApprovals.slice((pendingPage-1)*size,pendingPage*size).map((record) => {
               const request = record.request
               if (!request) return null
               const typeInfo = BORROW_TYPE_MAP[request.borrow_type]
               return (
                 <Card key={record.id}>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
+                  <CardHeader className="gap-0 px-4 pb-3 sm:px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <CardTitle className="text-base">
                         {request.request_number}
                       </CardTitle>
                       <Badge className={typeInfo.color}>{typeInfo.label}</Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="grid grid-cols-2 gap-2 text-sm">
+                  <CardContent className="space-y-3 px-4 pb-4 sm:px-6">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                       <div>
                         <span className="text-muted-foreground">申请人: </span>
                         {request.requester?.display_name || '-'}
@@ -226,11 +236,11 @@ export function ApprovalQueue() {
                         {request.request_items?.map((line) => line.item?.name || line.item_id).join('、') || '-'}
                       </div>
                       <div>
-                        <span className="text-muted-foreground">借用日期: </span>
+                        <span className="block text-muted-foreground sm:inline">借用日期 </span>
                         {formatDate(request.expected_borrow_date)}
                       </div>
                       <div>
-                        <span className="text-muted-foreground">归还日期: </span>
+                        <span className="block text-muted-foreground sm:inline">归还日期 </span>
                         {formatDate(request.expected_return_date)}
                       </div>
                     </div>
@@ -246,7 +256,7 @@ export function ApprovalQueue() {
                         {request.customer_name}{request.customer_contact ? ` (${request.customer_contact})` : ''}
                       </div>
                     )}
-                    <div className="flex items-center gap-2 pt-2">
+                    <div className="flex flex-wrap items-center gap-2 pt-2">
                       <Dialog
                         open={detailDialogOpen === record.id}
                         onOpenChange={(open) => {
@@ -314,6 +324,7 @@ export function ApprovalQueue() {
               )
             })
           )}
+          <ListPager size={size} total={pendingApprovals.length} page={pendingPage} onChange={setPendingPage} />
         </TabsContent>
 
         {/* 已审批 */}
@@ -331,7 +342,7 @@ export function ApprovalQueue() {
                 size="sm"
                 variant={processedFilter === option.key ? 'default' : 'ghost'}
                 aria-pressed={processedFilter === option.key}
-                onClick={() => setProcessedFilter(option.key)}
+                onClick={() => { setHistoryPage(1); setProcessedFilter(option.key) }}
               >
                 {option.label}
                 <span className="ml-1.5 tabular-nums opacity-70">{option.count}</span>
@@ -339,15 +350,15 @@ export function ApprovalQueue() {
             ))}
           </div>
           {processedApprovals.length === 0 ? (
-            <div className="py-12 text-center text-muted-foreground">
+            <div className="hm-data-surface py-12 text-center text-muted-foreground">
               暂无已审批记录
             </div>
           ) : visibleProcessedApprovals.length === 0 ? (
-            <div className="py-12 text-center text-muted-foreground">
+            <div className="hm-data-surface py-12 text-center text-muted-foreground">
               当前筛选下暂无记录
             </div>
           ) : (
-            visibleProcessedApprovals.map((record) => {
+            visibleProcessedApprovals.slice((historyPage-1)*size,historyPage*size).map((record) => {
               const request = record.request
               if (!request) return null
               const typeInfo = BORROW_TYPE_MAP[request.borrow_type]
@@ -377,8 +388,8 @@ export function ApprovalQueue() {
                 : null
               return (
                 <Card key={record.id} className={isRevokedRequest ? 'border-orange-200' : undefined}>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
+                  <CardHeader className="gap-0 px-4 pb-3 sm:px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <CardTitle className="text-base">
                         {request.request_number}
                       </CardTitle>
@@ -391,8 +402,8 @@ export function ApprovalQueue() {
                       </div>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="grid grid-cols-2 gap-2 text-sm">
+                  <CardContent className="space-y-3 px-4 pb-4 sm:px-6">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                       <div>
                         <span className="text-muted-foreground">申请人: </span>
                         {request.requester?.display_name || '-'}
@@ -402,11 +413,11 @@ export function ApprovalQueue() {
                         {request.request_items?.map((line) => line.item?.name || line.item_id).join('、') || '-'}
                       </div>
                       <div>
-                        <span className="text-muted-foreground">借用日期: </span>
+                        <span className="block text-muted-foreground sm:inline">借用日期 </span>
                         {formatDate(request.expected_borrow_date)}
                       </div>
                       <div>
-                        <span className="text-muted-foreground">归还日期: </span>
+                        <span className="block text-muted-foreground sm:inline">归还日期 </span>
                         {formatDate(request.expected_return_date)}
                       </div>
                     </div>
@@ -430,7 +441,7 @@ export function ApprovalQueue() {
                         </div>
                       </div>
                     )}
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs text-muted-foreground">
                         审批时间: {formatDateTime(record.acted_at)}
                       </div>
@@ -509,6 +520,7 @@ export function ApprovalQueue() {
               )
             })
           )}
+          <ListPager size={size} total={visibleProcessedApprovals.length} page={historyPage} onChange={setHistoryPage} />
         </TabsContent>
       </Tabs>
     </div>

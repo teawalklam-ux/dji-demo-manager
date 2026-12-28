@@ -22,11 +22,11 @@ const date = (value?: string | null) => value ? new Date(value).toLocaleString('
 
 function Summary({title, rows}: {title:string; rows: [string,string | number][]}) {
   return <Card className="min-w-0">
-    <CardHeader className="border-b p-4"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
-    <CardContent className="p-4"><dl className="space-y-3 text-sm">
+    <CardHeader className="border-b gap-0 p-4 sm:px-4"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
+    <CardContent className="p-4 sm:px-4"><dl className="space-y-3 text-sm">
       {rows.map(([key,value]) => <div key={key} className="flex justify-between gap-4">
         <dt className="shrink-0 text-muted-foreground">{key}</dt>
-        <dd className="break-words text-right font-medium tabular-nums">{value}</dd>
+        <dd className={'min-w-0 break-words text-right font-medium tabular-nums ' + (key === '失败' && Number(value)>0 ? 'text-destructive' : '')}>{value}</dd>
       </div>)}
     </dl></CardContent>
   </Card>
@@ -45,7 +45,7 @@ export default function OperationsPage() {
     return () => { live = false }
   }, [attempt])
   const {reservation,archive,receipt,schedule} = health || {}
-  return <div className="hm-page space-y-6">
+  return <div className="hm-page space-y-4 sm:space-y-6">
     <header className="flex items-center justify-between gap-4 border-b pb-4">
       <h1 className="hm-page-title">运维概览</h1>
       <Button variant="outline" disabled={health === undefined} onClick={()=>retry(attempt+1)}>
@@ -59,7 +59,7 @@ export default function OperationsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Summary title="预约通知" rows={[
             ['等待或处理中',reservation.pending],['失败',reservation.failed],['部分送达',reservation.partial],
-            ['失败原因示例',reservation.reason || '—'],['近 24 小时送达',reservation.sent],['最近投递',date(reservation.last)],
+            ['失败原因',reservation.reason || '—'],['近 24 小时送达',reservation.sent],['最近投递',date(reservation.last)],
           ]}/>
           <Summary title="逾期催还" rows={[
             ['定时任务',schedule?.active == null ? '待核验' : schedule.active ? '已启用' : '已暂停'],
@@ -70,7 +70,7 @@ export default function OperationsPage() {
           ]}/>
           <Summary title="归还照片归档" rows={[
             ['等待或处理中',archive.pending],['超一小时可重试',archive.late],['失败',archive.failed],
-            ['失败原因示例',archive.reason || '—'],['最近校验通过',date(archive.last)],
+            ['失败原因',archive.reason || '—'],['最近校验通过',date(archive.last)],
           ]}/>
           <div className="space-y-3">
             <Summary title="版本核验" rows={[
@@ -78,7 +78,7 @@ export default function OperationsPage() {
               ['DB / Edge 快照',contractState],
             ]}/>
             <label className="block text-sm">选择发布元数据 JSON（仅本机校验）
-              <input className="mt-2 block w-full" type="file" accept=".json" onChange={async event=>{
+              <input className="mt-2 block w-full rounded-md border p-2 file:mr-3 file:rounded file:bg-muted file:px-3 file:py-2" type="file" accept=".json" onChange={async event=>{
                 const file = event.target.files?.[0]
                 if (!file) return
                 try {

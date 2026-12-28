@@ -1,3 +1,4 @@
+import { ListPager } from '@/components/ui/list-pager'
 import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { itemsService, type InventorySort as SortField } from '@/services/items.service'
@@ -212,8 +213,8 @@ export function ItemsList() {
   }
 
   return (
-    <div className="hm-page items-page space-y-8">
-      <div className="items-page__heading flex flex-col justify-between gap-4 border-b pb-5 sm:flex-row sm:items-center">
+    <div className="hm-page items-page space-y-4 sm:space-y-6">
+      <div className="items-page__heading flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <h1 className="hm-page-title">样机管理</h1>
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
@@ -265,7 +266,7 @@ export function ItemsList() {
 
       {/* 搜索与筛选 */}
       <Card className="items-tool-card overflow-visible border-0 bg-transparent shadow-none">
-        <CardContent className="hm-tool-rail px-0 py-4 sm:px-0 sm:pb-4">
+        <CardContent className="px-0 py-0 sm:px-0 sm:pb-0">
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -276,12 +277,12 @@ export function ItemsList() {
                 className="pl-9 w-full"
               />
             </div>
-            <div className="grid shrink-0 grid-cols-[minmax(0,9rem)_minmax(0,8rem)] gap-2 sm:flex">
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
               <Select value={categoryFilter} onValueChange={(value) => {
                 setPage(1)
                 setCategoryFilter(value === 'all' ? '' : value)
               }}>
-                <SelectTrigger className="w-full sm:w-[160px]">
+                <SelectTrigger aria-label="分类" className="w-full sm:w-[160px]">
                   <SelectValue placeholder="全部分类" />
                 </SelectTrigger>
                 <SelectContent>
@@ -312,9 +313,21 @@ export function ItemsList() {
 
       {exportFailed && <p role="alert">导出失败，请刷新清单后重试。</p>}
       <Card className="hm-data-surface items-data-surface" aria-busy={loading}>
-        <CardHeader className="border-b">
+        <CardHeader className="border-b gap-0 p-4 sm:px-4">
           <CardTitle className="items-result-title text-base tabular-nums" aria-live="polite">
             <span>样机列表</span>
+            <select aria-label="样机排序" className="ml-auto min-h-10 rounded-md border bg-card px-2 text-sm font-normal sm:hidden"
+              value={sortField ? sortField + ':' + sortOrder : ''}
+              onChange={event => {
+                const [field, order] = event.target.value.split(':')
+                setPage(1)
+                setSortField((field || null) as SortField | null)
+                setSortOrder(order === 'desc' ? 'desc' : 'asc')
+              }}>
+              <option value="">最新入库</option>
+              {Object.entries({barcode:'条码',name:'名称',model:'型号',category:'分类',status:'状态',location:'位置'}).flatMap(([key,label]) =>
+                ['asc','desc'].map(order => <option key={key+order} value={key+':'+order}>{label}{order==='asc'?'升序':'降序'}</option>))}
+            </select>
             {!loading && !failed && <span className="items-result-title__count">{totalCount} 条</span>}
           </CardTitle>
         </CardHeader>
@@ -400,15 +413,15 @@ export function ItemsList() {
                           onClick={(e) => e.stopPropagation()}
                         />
                       </div>
-                      <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-medium text-sm truncate">{item.name}</h3>
+                          <h3 className="font-medium min-w-0 break-all text-sm leading-5">{item.name}</h3>
                           <Badge className={`${ITEM_STATUS_MAP[item.display_status || item.status]?.color} shrink-0 text-xs`}>
                             {ITEM_STATUS_MAP[item.display_status || item.status]?.label || item.display_status || item.status}
                           </Badge>
                         </div>
-                        <div className="text-xs text-muted-foreground font-mono">{item.barcode}</div>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
+                        <div className="break-all text-xs text-muted-foreground font-mono">{item.barcode}</div>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 break-all text-xs">
                           <div><span className="text-muted-foreground">型号:</span> {item.model || '-'}</div>
                           <div><span className="text-muted-foreground">分类:</span> {item.category?.name || '-'}</div>
                           <div className="col-span-2"><span className="text-muted-foreground">位置:</span> {item.location || '-'}</div>
@@ -422,31 +435,7 @@ export function ItemsList() {
                 ))}
               </div>
 
-              {totalCount > PAGE_SIZE && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3 py-4 sm:px-5">
-                  <p className="text-sm text-muted-foreground">
-                    第 {page} / {Math.ceil(totalCount / PAGE_SIZE)} 页
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page <= 1 || loading}
-                      onClick={() => setPage(current => Math.max(current - 1, 1))}
-                    >
-                      上一页
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page >= Math.ceil(totalCount / PAGE_SIZE) || loading}
-                      onClick={() => setPage(current => current + 1)}
-                    >
-                      下一页
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <ListPager page={page} total={totalCount} size={PAGE_SIZE} onChange={setPage} />
             </>
           )}
         </CardContent>
