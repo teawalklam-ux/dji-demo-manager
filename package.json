@@ -1,7 +1,7 @@
 {
   "name": "my-app",
   "private": true,
-  "version": "1.91.0",
+  "version": "1.92.0",
   "license": "MIT",
   "type": "module",
   "scripts": {

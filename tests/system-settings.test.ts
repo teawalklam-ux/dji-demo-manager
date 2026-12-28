@@ -82,6 +82,7 @@ for (const scenario of [
     assert.equal(receipt.wecomNotifiedCount, scenario.count)
     assert.equal(receipt.wecomStatus, scenario.status)
     assert.equal(calls, scenario.calls)
+    assert.equal(mutations.filter(m => m === 'overdue_run_receipts:insert').length, 1)
     assert.ok(mutations.includes('borrow_records:update'))
     assert.ok(mutations.includes('items:update'))
     assert.ok(mutations.includes('overdue_notifications:insert'))

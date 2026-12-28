@@ -23,6 +23,7 @@ import {
   AlertCircle,
   History,
   BookOpenCheck,
+  Activity,
   ScrollText,
   type LucideIcon,
 } from 'lucide-react'
@@ -58,6 +59,7 @@ const adminNavItems = [
   { title: '分类管理', href: '/admin/categories', icon: Tags, superAdminOnly: false },
   { title: '审批链配置', href: '/admin/approval-chains', icon: GitBranch, superAdminOnly: false },
   { title: '记录清理', href: '/admin/request-cleanup', icon: Trash2, superAdminOnly: false },
+  { title: '运维概览', href: '/admin/operations', icon: Activity, superAdminOnly: false },
   { title: '系统日志', href: '/admin/system-logs', icon: ScrollText, superAdminOnly: false },
   { title: '系统设置', href: '/admin/settings', icon: Settings, superAdminOnly: true },
 ]
@@ -269,6 +271,7 @@ function TopHeader() {
     if (location.pathname.startsWith('/sop')) return 'SOP 指引'
     if (location.pathname.startsWith('/reports')) return '报表导出'
     if (location.pathname.startsWith('/admin/request-history')) return '申请历史'
+    if (location.pathname.startsWith('/admin/operations')) return '运维概览'
     if (location.pathname.startsWith('/admin/system-logs')) return '系统日志'
     if (location.pathname.startsWith('/admin')) return '管理后台'
     return '工作区'

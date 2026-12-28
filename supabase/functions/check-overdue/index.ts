@@ -27,6 +27,8 @@ serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: corsHeaders })
 
   const runId = crypto.randomUUID()
+  let record = async (_total: number, _channel: string, _inbox: string) => {}
+
   try {
     // Verify cron secret to prevent unauthorized calls
     const authHeader = req.headers.get('authorization')
@@ -42,6 +44,16 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
+    record = async (total, channel, inbox) => {
+      try {
+        const { error } = await supabase.from('overdue_run_receipts')
+          .insert({ run_id: runId, total, channel, inbox })
+        if (error) throw error
+      } catch {
+        // Receipt storage must never trigger a second delivery.
+        console.error(JSON.stringify({ event: 'receipt_storage_failed', runId }))
+      }
+    }
     const today = new Date().toISOString().split('T')[0]
 
     // ========================================
@@ -119,6 +131,7 @@ serve(async (req) => {
 
     if (uniqueRecords.length === 0) {
       const result = overdueReceipt(0, true, { failed: false, enabled: false }, false, 0)
+      await record(0, result.wecomStatus, result.inboxStatus)
       console.info(JSON.stringify({ event: 'overdue_check_receipt', runId, count: 0, ...result }))
       return new Response(
         JSON.stringify({ message: 'No overdue records found', count: 0, runId, ...result }),
@@ -225,6 +238,7 @@ serve(async (req) => {
       event: 'overdue_check_receipt', runId, count: uniqueRecords.length,
       wecomNotifiedCount, ...result,
     }
+    await record(uniqueRecords.length, result.wecomStatus, result.inboxStatus)
     if (result.failed) console.error(JSON.stringify(receipt))
     else console.info(JSON.stringify(receipt))
     return new Response(
@@ -241,6 +255,7 @@ serve(async (req) => {
       { status: result.failed ? 502 : 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   } catch {
+    await record(0, 'job_error', 'unknown')
     console.error(JSON.stringify({ event: 'overdue_check_receipt', runId, failed: true, outcome: 'job_error' }))
     return new Response(
       JSON.stringify({ error: 'Overdue check failed', runId }),
