@@ -32,6 +32,8 @@ interface DemoAuthResponse {
 }
 
 interface DemoItemQuery {
+  sort?: string
+  direction?: string
   search?: string
   category_id?: string
   status?: string
@@ -82,6 +84,8 @@ async function demoFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 function toSearchParams(query?: DemoItemQuery) {
   const params = new URLSearchParams()
+  if (query?.sort) params.set('sort', query.sort)
+  if (query?.direction) params.set('direction', query.direction)
   if (query?.search) params.set('search', query.search)
   if (query?.category_id) params.set('category_id', query.category_id)
   if (query?.status) params.set('status', query.status)

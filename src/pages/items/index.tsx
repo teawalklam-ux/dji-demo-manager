@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { itemsService } from '@/services/items.service'
+import { itemsService, type InventorySort as SortField } from '@/services/items.service'
 import { categoriesService } from '@/services/categories.service'
 import { useAuth } from '@/contexts/auth-context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,10 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Checkbox } from '@/components/ui/checkbox'
 import { ITEM_STATUS_MAP } from '@/lib/constants'
 import { Plus, Download, ScanLine, Search, Printer, Upload, ArrowUpDown } from 'lucide-react'
-import type { Item, Category, ItemStatus, ItemDisplayStatus } from '@/types'
+import type { Item, Category, ItemDisplayStatus } from '@/types'
 import './items-list.css'
 
-type SortField = 'barcode' | 'name' | 'model' | 'category' | 'status' | 'location'
 type SortOrder = 'asc' | 'desc'
 
 const PAGE_SIZE = 50
@@ -50,25 +49,40 @@ export function ItemsList() {
   const [sortField, setSortField] = useState<SortField | null>(null)
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc')
 
+  const [failed, setFailed] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportFailed, setExportFailed] = useState(false)
+  const request = useRef(0)
+  const filters = useMemo(() => ({
+    search: debouncedSearch.trim() || undefined,
+    category_id: categoryFilter || undefined,
+    display_status: statusFilter ? statusFilter as ItemDisplayStatus : undefined,
+    sort: sortField ?? undefined,
+    direction: sortOrder,
+  }), [debouncedSearch, categoryFilter, statusFilter, sortField, sortOrder])
   const loadItems = useCallback(async () => {
+    const id = ++request.current
+    setLoading(true)
+    setFailed(false)
+    setSelectedIds(new Set())
     try {
-      setLoading(true)
-      const result = await itemsService.getPage({
-        search: debouncedSearch || undefined,
-        category_id: categoryFilter || undefined,
-        display_status: statusFilter ? statusFilter as ItemDisplayStatus : undefined,
-        page,
-        page_size: PAGE_SIZE,
-      })
+      const result = await itemsService.getPage({ ...filters, page, page_size: PAGE_SIZE })
+      if (request.current !== id) return
+      if (!result.data.length && page > 1) {
+        setPage(1)
+        return
+      }
       setItems(result.data)
       setTotalCount(result.count)
-      setSelectedIds(new Set())
-    } catch (error) {
-      console.error('加载样机列表失败:', error)
+    } catch {
+      if (request.current === id) {
+        setItems([])
+        setFailed(true)
+      }
     } finally {
-      setLoading(false)
+      if (request.current === id) setLoading(false)
     }
-  }, [debouncedSearch, categoryFilter, page, statusFilter])
+  }, [filters, page])
 
   useEffect(() => {
     loadCategories()
@@ -88,6 +102,7 @@ export function ItemsList() {
 
   useEffect(() => {
     loadItems()
+    return () => { request.current++ }
   }, [loadItems])
 
   async function loadCategories() {
@@ -101,29 +116,16 @@ export function ItemsList() {
 
   async function handleExport() {
     try {
-      const physicalStatus = statusFilter && statusFilter !== 'reserved'
-        ? statusFilter as ItemStatus
-        : undefined
-      const [result, reservedItemIds, { exportService }] = await Promise.all([
-        itemsService.getAll({
-          search: debouncedSearch || undefined,
-          category_id: categoryFilter || undefined,
-          status: physicalStatus,
-        }),
-        itemsService.getReservedItemIds(),
-        import('@/services/export.service'),
+      setExporting(true)
+      setExportFailed(false)
+      const [rows, { exportService }] = await Promise.all([
+        itemsService.exportRows(filters), import('@/services/export.service'),
       ])
-      const exportItems = result.data
-        .map(item => ({
-          ...item,
-          display_status: item.status === 'in_stock' && reservedItemIds.has(item.id)
-            ? 'reserved' as const
-            : item.status,
-        }))
-        .filter(item => !statusFilter || item.display_status === statusFilter)
-      exportService.exportItemsToExcel(exportItems)
-    } catch (error) {
-      console.error('导出失败:', error)
+      exportService.exportItemsToExcel(rows)
+    } catch {
+      setExportFailed(true)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -147,6 +149,7 @@ export function ItemsList() {
 
   // 排序逻辑
   function handleSort(field: SortField) {
+    setPage(1)
     if (sortField === field) {
       // 同一列: asc → desc → 取消
       if (sortOrder === 'asc') {
@@ -161,43 +164,6 @@ export function ItemsList() {
     }
   }
 
-  const sortedItems = useMemo(() => {
-    if (!sortField) return items
-    const sorted = [...items].sort((a, b) => {
-      let valA: string = ''
-      let valB: string = ''
-      switch (sortField) {
-        case 'barcode':
-          valA = a.barcode || ''
-          valB = b.barcode || ''
-          break
-        case 'name':
-          valA = a.name || ''
-          valB = b.name || ''
-          break
-        case 'model':
-          valA = a.model || ''
-          valB = b.model || ''
-          break
-        case 'category':
-          valA = a.category?.name || ''
-          valB = b.category?.name || ''
-          break
-        case 'status':
-          valA = a.display_status || a.status || ''
-          valB = b.display_status || b.status || ''
-          break
-        case 'location':
-          valA = a.location || ''
-          valB = b.location || ''
-          break
-      }
-      const cmp = valA.localeCompare(valB, 'zh-CN')
-      return sortOrder === 'asc' ? cmp : -cmp
-    })
-    return sorted
-  }, [items, sortField, sortOrder])
-
   const listMotionKey = useMemo(() => [
     page,
     debouncedSearch,
@@ -205,8 +171,8 @@ export function ItemsList() {
     statusFilter,
     sortField ?? 'source',
     sortOrder,
-    sortedItems.map(item => item.id).join(','),
-  ].join(':'), [categoryFilter, debouncedSearch, page, sortField, sortOrder, sortedItems, statusFilter])
+    items.map(item => item.id).join(','),
+  ].join(':'), [categoryFilter, debouncedSearch, page, sortField, sortOrder, items, statusFilter])
 
   function openBatchPrint() {
     if (selectedIds.size === 0) return
@@ -284,7 +250,7 @@ export function ItemsList() {
             </span>
             <span className="sr-only sm:hidden">打印</span>
           </Button>
-          <Button variant="outline" size="sm" className="sm:size-default" onClick={handleExport}>
+          <Button variant="outline" size="sm" className="sm:size-default" disabled={loading || failed || exporting || !totalCount || search !== debouncedSearch} onClick={handleExport}>
             <Download className="size-4" />
             <span className="hidden sm:inline ml-1">导出</span>
             <span className="sr-only sm:hidden">导出</span>
@@ -304,7 +270,7 @@ export function ItemsList() {
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="搜索名称/型号/条码/SN码..."
+                aria-label="搜索样机" placeholder="搜索名称、型号、条码或序列号"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 w-full"
@@ -344,12 +310,12 @@ export function ItemsList() {
         </CardContent>
       </Card>
 
-      {/* 数据表格 */}
+      {exportFailed && <p role="alert">导出失败，请刷新清单后重试。</p>}
       <Card className="hm-data-surface items-data-surface" aria-busy={loading}>
         <CardHeader className="border-b">
           <CardTitle className="items-result-title text-base tabular-nums" aria-live="polite">
             <span>样机列表</span>
-            <span className="items-result-title__count">{totalCount} 条</span>
+            {!loading && !failed && <span className="items-result-title__count">{totalCount} 条</span>}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0 sm:p-0">
@@ -357,8 +323,13 @@ export function ItemsList() {
             <div className="flex items-center justify-center py-8">
               <Spinner className="size-6" />
             </div>
-          ) : sortedItems.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8">暂无样机数据</p>
+          ) : failed ? (
+            <div role="alert" className="flex items-center justify-center gap-4 py-8">
+              样机加载失败
+              <Button variant="outline" onClick={loadItems}>重试</Button>
+            </div>
+          ) : items.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">{filters.search || categoryFilter || statusFilter ? '没有符合条件的样机' : '暂无样机数据'}</p>
           ) : (
             <>
               {/* 桌面端表格 */}
@@ -368,7 +339,7 @@ export function ItemsList() {
                     <TableRow>
                       <TableHead className="w-10">
                         <Checkbox
-                          checked={sortedItems.length > 0 && selectedIds.size === sortedItems.length}
+                          checked={items.length > 0 && selectedIds.size === items.length}
                           onCheckedChange={toggleSelectAll}
                         />
                       </TableHead>
@@ -382,7 +353,7 @@ export function ItemsList() {
                     </TableRow>
                   </TableHeader>
                   <TableBody key={`desktop:${listMotionKey}`}>
-                    {sortedItems.map(item => (
+                    {items.map(item => (
                       <TableRow
                         key={item.id}
                         className={`items-record ${selectedIds.has(item.id) ? 'is-selected' : ''}`}
@@ -415,7 +386,7 @@ export function ItemsList() {
 
               {/* 移动端卡片 */}
               <div key={`mobile:${listMotionKey}`} className="items-mobile-list space-y-3 p-3 sm:hidden">
-                {sortedItems.map(item => (
+                {items.map(item => (
                   <div
                     key={item.id}
                     className={`items-mobile-record rounded-[var(--radius-input)] border p-3 ${selectedIds.has(item.id) ? 'is-selected border-primary bg-accent/60' : 'bg-card'}`}

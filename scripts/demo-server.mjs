@@ -395,11 +395,17 @@ const server = createServer(async (req, res) => {
         const matchesSearch = !search || [item.name, item.model, item.barcode, item.serial_number]
           .some((value) => value.toLocaleLowerCase('zh-CN').includes(search))
         const matchesCategory = !categoryId || item.category_id === categoryId
-        const matchesStatus = !status || item.display_status === status || item.status === status
+        const matchesStatus = !status || (item.display_status || item.status) === status
         const matchesBorrowable = !borrowable || ['in_stock', 'borrowed'].includes(item.status)
         return matchesSearch && matchesCategory && matchesStatus && matchesBorrowable
       })
 
+      const sort = url.searchParams.get('sort')
+      const direction = url.searchParams.get('direction') === 'desc' ? -1 : 1
+      const value = item => sort === 'category' ? item.category?.name
+        : sort === 'status' ? item.display_status || item.status : item[sort]
+      filtered.sort((a,b) => (sort && direction * String(value(a) ?? '').localeCompare(String(value(b) ?? '')))
+        || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
       const offset = (page - 1) * pageSize
       sendJson(req, res, 200, {
         data: filtered.slice(offset, offset + pageSize),

@@ -45,7 +45,11 @@ type ItemPageRow = {
   total_count: number
 }
 
+export type InventorySort = 'barcode' | 'name' | 'model' | 'category' | 'status' | 'location'
+
 type ItemPageFilters = ItemFilters & {
+  sort?: InventorySort
+  direction?: "asc" | "desc"
   display_status?: ItemDisplayStatus
   page?: number
   page_size?: number
@@ -62,13 +66,17 @@ export const itemsService = {
           search: filters?.search,
           category_id: filters?.category_id,
           status: filters?.display_status || filters?.status,
+          sort: filters?.sort,
+          direction: filters?.direction,
           page,
           page_size: pageSize,
         })
       }
     }
 
-    const { data, error } = await supabase.rpc('get_items_page', {
+    const { data, error } = await supabase.rpc('get_items_page_v2', {
+      p_sort: filters?.sort ?? null,
+      p_direction: filters?.direction ?? 'asc',
       p_search: filters?.search?.trim() || null,
       p_category_id: filters?.category_id || null,
       p_status: filters?.display_status || filters?.status || null,
@@ -111,6 +119,32 @@ export const itemsService = {
     }))
 
     return { data: items, count: rows[0]?.total_count || 0 }
+  },
+
+  async exportRows(filters: ItemPageFilters): Promise<Item[]> {
+    const rows: Item[] = []
+    let total: number | undefined
+    for (let page = 1; ; page++) {
+      const result = await itemsService.getPage({ ...filters, page, page_size: 100 })
+      total ??= result.count
+      if (total !== result.count || !result.data.length) throw new Error('清单已变化')
+      let batch = result.data
+      const demo = import.meta.env.DEV && (await import('@/lib/demo-mode')).isDemoSessionActive()
+      if (!demo) {
+        // Fetch only the extra Excel fields with the caller's RLS permissions.
+        const { data, error } = await supabase.from('items')
+          .select('id,serial_number,purchase_date,purchase_price,notes,current_borrower:profiles(display_name)')
+          .in('id', batch.map(row => row.id))
+        if (error) throw error
+        const details = new Map((data as unknown as Partial<Item>[]).map(row => [row.id, row]))
+        if (details.size !== batch.length) throw new Error('清单已变化')
+        batch = batch.map(row => ({ ...row, ...details.get(row.id) }))
+      }
+      rows.push(...batch)
+      if (rows.length >= total) break
+    }
+    if (rows.length !== total || new Set(rows.map(row => row.id)).size !== total) throw new Error('清单已变化')
+    return rows
   },
 
   async getAll(filters?: ItemFilters): Promise<PaginatedResponse<Item>> {
