@@ -25,6 +25,7 @@ import {
   BookOpenCheck,
   Activity,
   ScrollText,
+  FileSpreadsheet,
   type LucideIcon,
 } from 'lucide-react'
 import { ROLE_MAP } from '@/lib/constants'
@@ -50,6 +51,7 @@ const mainNavItems: MainNavItem[] = [
   { title: '审批队列', href: '/approval/queue', icon: CheckSquare },
   { title: 'SOP 指引', href: '/sop', icon: BookOpenCheck },
   { title: '报表导出', href: '/reports', icon: BarChart3 },
+  { title: '报价与单据', href: '/documents', icon: FileSpreadsheet },
 ]
 
 const adminNavItems = [
@@ -80,11 +82,12 @@ function sidebarIndicatorStyle(activeIndex: number): CSSProperties {
 }
 
 function AppSidebar() {
-  const { profile, signOut, isSuperAdmin, isAdmin, hasRole, isDemoMode } = useAuth()
+  const { profile, signOut, isSuperAdmin, isAdmin, hasRole, isDemoMode, canIssueDocuments } = useAuth()
   const location = useLocation()
 
   const filteredMainNav = mainNavItems.filter(
     item => (!item.roles || item.roles.some(r => hasRole(r)))
+      && (item.href !== '/documents' || canIssueDocuments)
       && (!isDemoMode || item.href === '/' || item.href === '/items' || item.href === '/sop')
   )
   const filteredAdminNav = adminNavItems.filter(item => !item.superAdminOnly || isSuperAdmin)
@@ -270,6 +273,7 @@ function TopHeader() {
     if (location.pathname.startsWith('/approval')) return '审批队列'
     if (location.pathname.startsWith('/sop')) return 'SOP 指引'
     if (location.pathname.startsWith('/reports')) return '报表导出'
+    if (location.pathname.startsWith('/documents')) return '报价与单据'
     if (location.pathname.startsWith('/admin/request-history')) return '申请历史'
     if (location.pathname.startsWith('/admin/operations')) return '运维概览'
     if (location.pathname.startsWith('/admin/system-logs')) return '系统日志'

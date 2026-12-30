@@ -1,0 +1,27 @@
+.document-slot {
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+.document-slot[data-drop] {
+  background-color: var(--color-accent-surface);
+  outline: 1px dashed var(--color-accent);
+  outline-offset: -2px;
+}
+.document-slot[data-drop="over"] {
+  outline: 2px solid var(--color-accent);
+}
+.documents-page .document-table td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1199px) {
+  .document-table, .document-table tbody { display: block; }
+  .document-table thead { display: none; }
+  .document-table tr { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-block: 6px; }
+  .document-table td { display: block; padding: 2px; }
+  .document-table td:first-child { width: 100%; }
+  .document-table td:last-child { margin-left: auto; }
+}
+@media (pointer: coarse) {
+  .documents-page button, .documents-page select, .documents-page input:not([type="checkbox"]) { min-height: 44px; }
+  .documents-page button:has(>svg:only-child) { min-width: 44px; }
+}

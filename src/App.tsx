@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider } from '@/contexts/auth-context'
+import { AuthProvider, useAuth } from '@/contexts/auth-context'
 import { AuthGuard } from '@/components/auth/auth-guard'
 import { AppLayout } from '@/components/layout/app-layout'
 import { LoginForm } from '@/components/auth/login-form'
@@ -32,6 +32,13 @@ const SopGuidePage = lazy(() => import('@/pages/sop/index').then((m) => ({ defau
 const PendingApproval = lazy(() => import('@/pages/pending-approval').then((m) => ({ default: m.PendingApproval })))
 const AccountDisabled = lazy(() => import('@/pages/account-disabled').then((m) => ({ default: m.AccountDisabled })))
 const ResetPassword = lazy(() => import('@/pages/reset-password').then((m) => ({ default: m.ResetPassword })))
+
+const Documents = lazy(() => import('@/pages/documents'))
+
+function DocumentRoute() {
+  const { canIssueDocuments, profile } = useAuth()
+  return canIssueDocuments ? <Documents key={profile?.id} /> : <Navigate to="/" replace />
+}
 
 function App() {
   return (
@@ -124,6 +131,7 @@ function App() {
               </AuthGuard>
             } />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="documents" element={<DocumentRoute />} />
             <Route path="sop" element={<SopGuidePage />} />
           </Route>
 

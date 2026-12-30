@@ -14,6 +14,7 @@ interface AuthContextType {
   signOut: () => Promise<void>
   hasRole: (role: UserRole) => boolean
   isAdmin: boolean
+  canIssueDocuments: boolean
   isSuperAdmin: boolean
   isApprover: boolean
   isPendingApproval: boolean
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
   const [isDemoMode, setIsDemoMode] = useState(false)
+  const [documentUser, setDocumentUser] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -119,6 +121,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('fetchProfile error:', error)
         setProfile(null)
       } else {
+        let granted = false
+        if (data.status === 'active' && !['admin', 'super_admin'].includes(data.role)) {
+          const result = await supabase.from('document_access').select('user_id').eq('user_id', userId)
+          granted = result.data?.some(row => row.user_id === userId) ?? false
+        }
+        setDocumentUser(granted ? userId : null)
         setProfile(data)
       }
     } catch (err) {
@@ -218,12 +226,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isSuperAdmin = profile?.role === 'super_admin'
   const isAdmin = profile?.role === 'admin' || profile?.role === 'super_admin'
+  const canIssueDocuments = !isDemoMode && profile?.status === 'active'
+    && profile.id === user?.id && (isAdmin || documentUser === profile.id)
   const isApprover = profile?.role === 'approver' || isAdmin
   const isPendingApproval = profile?.status === 'pending_approval'
   const isDisabled = profile?.status === 'disabled'
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signInDemo, signUp, signOut, hasRole, isAdmin, isSuperAdmin, isApprover, isPendingApproval, isDisabled, isDemoMode }}>
+    <AuthContext.Provider value={{ user, profile, loading, signIn, signInDemo, signUp, signOut, hasRole, isAdmin, canIssueDocuments, isSuperAdmin, isApprover, isPendingApproval, isDisabled, isDemoMode }}>
       {children}
     </AuthContext.Provider>
   )

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { usersService } from '@/services/users.service'
+import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/auth-context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,19 @@ const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
 export function UsersPage() {
   const { profile: currentProfile, isSuperAdmin } = useAuth()
   const [users, setUsers] = useState<Profile[]>([])
+  const [documentUsers, setDocumentUsers] = useState<string[] | null>(null)
+  const [granting, setGranting] = useState(false)
+
+  async function toggleDocuments(id: string, enabled: boolean) {
+    setGranting(true)
+    const table = supabase.from('document_access')
+    const { data, error } = await (enabled ? table.insert({ user_id: id })
+      : table.delete().eq('user_id', id)).select('user_id').single()
+    setGranting(false)
+    if (error || !data) return toast.error('单据授权更新失败，请刷新重试')
+    setDocumentUsers(ids => enabled ? [...(ids ?? []), id] : ids?.filter(x => x !== id) ?? [])
+    toast.success(enabled ? '已授权报价与单据' : '已撤销单据权限')
+  }
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabKey>('pending_approval')
 
@@ -65,6 +79,8 @@ export function UsersPage() {
       setLoading(true)
       const data = await usersService.getAll()
       setUsers(data)
+      const grants = await supabase.from('document_access').select('user_id')
+      setDocumentUsers(grants.data?.map(row => row.user_id) ?? null)
     } catch (err) {
       toast.error('获取用户列表失败')
       console.error(err)
@@ -398,6 +414,7 @@ export function UsersPage() {
                     <TableHead className="hidden sm:table-cell">电话</TableHead>
                     <TableHead className="hidden sm:table-cell">部门</TableHead>
                     <TableHead>角色</TableHead>
+                    <TableHead>报价与单据</TableHead>
                     <TableHead>状态</TableHead>
                     <TableHead>操作</TableHead>
                   </TableRow>
@@ -436,6 +453,17 @@ export function UsersPage() {
                               </SelectContent>
                             </Select>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          {isTargetSuperAdmin || user.role === 'admin' ? '随角色开通' :
+                            documentUsers === null ? '不可用' :
+                            <label className="inline-flex items-center gap-2">
+                              <input type="checkbox" disabled={granting || user.status !== 'active'}
+                                aria-label={user.display_name + ' 报价与单据'}
+                                checked={documentUsers.includes(user.id)}
+                                onChange={event => toggleDocuments(user.id, event.target.checked)} />
+                              允许出单
+                            </label>}
                         </TableCell>
                         <TableCell>
                           <Badge className={USER_STATUS_MAP[user.status]?.color}>
