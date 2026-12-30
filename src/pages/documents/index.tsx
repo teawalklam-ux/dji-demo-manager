@@ -348,7 +348,6 @@ function Editor({initial}:{initial:Workspace}) {
           </div>
         </div>
       </section>}
-        {quote && <QuoteTerms draft={d} change={change}/>}
         {d.type==='mandate' && <section className={panel}>
           <label className="block text-sm">委托服务内容<textarea className={area} value={d.service} rows={4} maxLength={1500} onChange={e=>change({service:e.target.value})}/></label>
           <Button variant="outline" size="sm" disabled={!d.lines.length} onClick={()=>change({service:d.lines.map(l=>l.name+' × '+l.qty+l.unit).join('\n')})}>从清单填入服务内容</Button>
@@ -418,6 +417,7 @@ function Editor({initial}:{initial:Workspace}) {
             <strong className="text-xl tabular-nums text-primary">¥ {price(amount)}</strong>
           </div>
         </section>
+        {quote && <QuoteTerms draft={d} change={change}/>}
       </div>
     </div>
     <Sheet>

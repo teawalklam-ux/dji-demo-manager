@@ -64,6 +64,8 @@ test('fixed library, compact parties, separate terms and preview drawer',async({
   await button('填入 大疆机场 4 组合').click()
   await page.getByRole('button',{name:/加入清单/}).click()
   const before=await library.boundingBox()
+  const totalBox=await editor.getByText('清单合计').boundingBox()
+  expect((await button('报价条款').boundingBox())!.y).toBeGreaterThan(totalBox!.y+totalBox!.height)
   const y=await editor.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop})
   expect(y).toBeGreaterThan(100)
   expect(await library.boundingBox()).toEqual(before)
