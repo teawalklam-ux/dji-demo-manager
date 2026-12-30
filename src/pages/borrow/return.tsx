@@ -210,11 +210,11 @@ export function BorrowReturn() {
             </div>
             <div>
               <span className="text-muted-foreground">借用日期: </span>
-              {formatDate(record.borrow_date)}
+              <time dateTime={record.borrow_date || undefined}>{formatDate(record.borrow_date)}</time>
             </div>
             <div>
               <span className="text-muted-foreground">应还日期: </span>
-              {formatDate(record.due_date)}
+              <time dateTime={record.due_date || undefined}>{formatDate(record.due_date)}</time>
             </div>
             {overdueDays > 0 && (
               <div className="col-span-2">

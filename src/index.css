@@ -90,7 +90,7 @@
   }
   html,
   body {
-    min-width: 20rem;
+    min-width: 0;
     overflow-x: clip;
   }
   html {
@@ -642,6 +642,7 @@
 @media (min-width: 40rem) {
   .hm-dashboard-actions {
     width: auto;
+    flex-wrap: wrap;
     flex-direction: row;
     align-items: center;
   }
@@ -652,7 +653,8 @@
     grid-template-columns: repeat(2, minmax(8.5rem, 1fr));
   }
   .hm-dashboard-actions__secondary--three {
-    grid-template-columns: repeat(3, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(100%, 27rem);
   }
   .hm-metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -758,6 +760,68 @@
 }
 
 /* 打印样式 */
+@media (max-width: 639px) {
+  html { scrollbar-gutter: auto; }
+  .hm-dashboard-actions__secondary--three > :last-child { grid-column: 1 / -1; }
+}
+/* Keep user-entered labels flexible and dates atomic, including native WebKit controls. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-top: env(safe-area-inset-top);
+}
+body:has(.documents-shell) { padding-top: 0; }
+.documents-shell > header { padding-top: env(safe-area-inset-top); box-sizing: content-box; }
+main, [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"] {
+  overflow-wrap: anywhere;
+}
+main :where(.grid, [data-slot="card"], [data-slot="card-header"], [data-slot="card-content"], [data-slot="tabs-content"], [data-slot="table-container"]),
+main :where(.grid, .flex) > :where(div, section, article, form, fieldset, dl, label, p, h1, h2, h3) {
+  min-inline-size: 0;
+}
+main :where([data-slot="card-header"], [data-slot="card-footer"], [data-slot="card-content"]) > .flex.justify-between:not(.flex-col) {
+  flex-wrap: wrap;
+  row-gap: .5rem;
+}
+main time { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: .625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: start; min-height: 1.25em; }
+input[type="date"]::-webkit-datetime-edit { padding: 0; }
+input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: .25rem; }
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  grid-template-columns: minmax(0,1fr);
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-slot="tabs-list"]:not(.hm-chart-tabs-list) {
+  max-width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+[data-slot="tabs-list"]:not(.hm-chart-tabs-list) > [data-slot="tabs-trigger"] { height: auto; min-height: 2rem; }
+@media (pointer: coarse) {
+  input:not([type="checkbox"],[type="radio"]), textarea, select { font-size: max(16px,1rem); }
+  [data-slot="tabs-list"]:not(.hm-chart-tabs-list) > [data-slot="tabs-trigger"] { min-height: 2.75rem; }
+}
+@media (max-width: 480px) {
+  main { padding-inline: .75rem; }
+  main > .mx-auto.p-6 { padding-inline: 0; padding-block: .5rem; }
+  main [data-slot="card-header"], main [data-slot="card-content"], main [data-slot="card-footer"] {
+    padding-inline: .875rem;
+  }
+  [data-slot="dialog-content"], [data-slot="alert-dialog-content"] { padding: 1rem; }
+  [data-slot="dialog-title"] { padding-inline-end: 1.5rem; }
+  main .hm-page-title { line-height: 1.25; }
+}
+
 @media print {
   .no-print {
     display: none !important;

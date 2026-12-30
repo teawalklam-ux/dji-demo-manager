@@ -145,11 +145,11 @@ export function MyRequests() {
                         <span className="text-muted-foreground">
                           {request.borrow_type === 'transfer' ? '生效方式: ' : '借用日期: '}
                         </span>
-                        {request.borrow_type === 'transfer' ? '最终审批通过即生效' : formatDate(request.expected_borrow_date)}
+                        {request.borrow_type === 'transfer' ? '最终审批通过即生效' : <time>{formatDate(request.expected_borrow_date)}</time>}
                       </div>
                       <div>
                         <span className="text-muted-foreground">归还日期: </span>
-                        {formatDate(request.expected_return_date)}
+                        <time dateTime={request.expected_return_date || undefined}>{formatDate(request.expected_return_date)}</time>
                       </div>
                       {['customer', 'transfer'].includes(request.borrow_type) && request.customer_name && (
                         <div>
@@ -159,7 +159,7 @@ export function MyRequests() {
                       )}
                       <div>
                         <span className="text-muted-foreground">申请时间: </span>
-                        {formatDate(request.created_at)}
+                        <time dateTime={request.created_at || undefined}>{formatDate(request.created_at)}</time>
                       </div>
                     </div>
                     {request.purpose && (

@@ -91,15 +91,15 @@ export function CustomersPage() {
         <div className="space-y-3">
           {filtered.map((c) => (
             <Card key={c.id}>
-              <CardContent className="flex items-center justify-between py-4">
+              <CardContent className="flex items-center justify-between gap-2 py-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{c.customer_name}</span>
                     {c.customer_contact && (
                       <span className="text-sm text-muted-foreground">{c.customer_contact}</span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>来源用户: {c.user?.display_name || '-'}</span>
                     {c.user?.department && <span>| {c.user.department}</span>}
                     {c.user?.role && (
@@ -107,7 +107,7 @@ export function CustomersPage() {
                         {ROLE_MAP[c.user.role]?.label}
                       </Badge>
                     )}
-                    <span>| 添加于 {formatDate(c.created_at)}</span>
+                    <span>| 添加于 <time dateTime={c.created_at || undefined}>{formatDate(c.created_at)}</time></span>
                   </div>
                 </div>
                 <Button

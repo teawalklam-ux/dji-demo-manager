@@ -160,12 +160,12 @@ export function BorrowRenew() {
             </div>
             <div>
               <span className="text-muted-foreground">借用日期: </span>
-              {formatDate(request.expected_borrow_date)}
+              <time dateTime={request.expected_borrow_date || undefined}>{formatDate(request.expected_borrow_date)}</time>
             </div>
             <div>
               <span className="text-muted-foreground">当前归还日期: </span>
               <span className="font-medium text-orange-600">
-                {formatDate(request.expected_return_date)}
+                <time dateTime={request.expected_return_date || undefined}>{formatDate(request.expected_return_date)}</time>
               </span>
             </div>
             {request.borrow_type === 'customer' && request.customer_name && (

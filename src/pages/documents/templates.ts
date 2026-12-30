@@ -1,3 +1,4 @@
+import { photoKey, type Photo, type Photos } from './photos.ts'
 import { price, total, type Company, type Line } from './catalog.ts'
 import { addDays, addMonths, format, isValid, parseISO } from 'date-fns'
 
@@ -35,7 +36,7 @@ export interface Draft {
   bank: boolean
   lines: Line[]
 }
-export type Cell = { text:string, span?:number, number?:number, formula?:string, left?:boolean }
+export type Cell = { photo?:Photo, text:string, span?:number, number?:number, formula?:string, left?:boolean }
 export type Row = { kind:'title'|'text'|'head'|'line'|'spec'|'total'|'sign', cells:Cell[] }
 export type Layout = { widths:number[], rows:Row[] }
 const widths = {
@@ -82,7 +83,7 @@ export function validate(d:Draft) {
   return ''
 }
 
-export function layout(d:Draft): Layout {
+export function layout(d:Draft,photos?:Photos): Layout {
   const {type,company,customer,lines} = d
   const rows:Row[] = []
   const n = widths[type].length
@@ -123,7 +124,10 @@ export function layout(d:Draft): Layout {
       else if (type==='acceptance') add('line',idx,name,{text:p.spec,left:true},qty,p.unit,p.note)
       else {
         add('line',p.category,name,qty,p.unit,cost,money(p.cents*p.qty,'ROUND(C'+r+'*E'+r+',2)'),p.note)
-        if (type==='detailed' && p.spec) add('spec',{text:'规格与配置',span:2},{text:p.spec,span:5,left:true})
+        if (type==='detailed') {
+          const photo=photos?.get(photoKey(p.name))
+          if(p.spec||photo)add('spec',{text:'规格与配置',span:2,photo},{text:p.spec,span:5,left:true})
+        }
       }
     })
     const end=rows.length

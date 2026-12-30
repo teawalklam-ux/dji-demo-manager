@@ -179,17 +179,17 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
                   <dt className="text-muted-foreground">
                     {request.borrow_type === 'transfer' ? '转借申请日期' : '预计借用日期'}
                   </dt>
-                  <dd className="mt-1 font-medium tabular-nums">{formatDate(request.expected_borrow_date)}</dd>
+                  <dd className="mt-1 font-medium tabular-nums"><time dateTime={request.expected_borrow_date || undefined}>{formatDate(request.expected_borrow_date)}</time></dd>
                 </div>
                 {request.borrow_type === 'transfer' && request.actual_borrow_date && (
                   <div>
                     <dt className="text-muted-foreground">转借生效日期</dt>
-                    <dd className="mt-1 font-medium tabular-nums">{formatDate(request.actual_borrow_date)}</dd>
+                    <dd className="mt-1 font-medium tabular-nums"><time dateTime={request.actual_borrow_date || undefined}>{formatDate(request.actual_borrow_date)}</time></dd>
                   </div>
                 )}
                 <div>
                   <dt className="text-muted-foreground">预计归还日期</dt>
-                  <dd className="mt-1 font-medium tabular-nums">{formatDate(request.expected_return_date)}</dd>
+                  <dd className="mt-1 font-medium tabular-nums"><time dateTime={request.expected_return_date || undefined}>{formatDate(request.expected_return_date)}</time></dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">申请时间</dt>
@@ -261,11 +261,11 @@ export function BorrowRequestDetail({ mode }: BorrowRequestDetailProps) {
                         </div>
                         <span className="text-sm text-muted-foreground tabular-nums">
                           {line.status === 'transferred' && line.actual_return_date
-                            ? `转借于 ${formatDate(line.actual_return_date)}`
+                            ? <>转借于 <time dateTime={line.actual_return_date || undefined}>{formatDate(line.actual_return_date)}</time></>
                             : line.actual_return_date
-                              ? `归还于 ${formatDate(line.actual_return_date)}`
+                              ? <>归还于 <time dateTime={line.actual_return_date || undefined}>{formatDate(line.actual_return_date)}</time></>
                               : line.actual_borrow_date
-                                ? `借出于 ${formatDate(line.actual_borrow_date)}`
+                                ? <>借出于 <time dateTime={line.actual_borrow_date || undefined}>{formatDate(line.actual_borrow_date)}</time></>
                                 : '尚未借出'}
                         </span>
                       </div>

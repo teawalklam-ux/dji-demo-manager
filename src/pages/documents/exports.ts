@@ -1,8 +1,14 @@
+import type { Photo } from './photos.ts'
 import type { Layout, Row } from './templates.ts'
 
 const heading = (row:Row) => ['head','total','title'].includes(row.kind)
 const fill = (row:Row) => row.kind==='head'?'E4EDF5':row.kind==='total'?'EFF4F8':'FFFFFF'
 const bordered = (row:Row) => row.kind!=='title' && row.kind!=='text'
+
+function fit(photo:Photo,maxWidth:number,maxHeight:number) {
+  const scale=Math.min(maxWidth/photo.width,maxHeight/photo.height)
+  return {width:Math.max(1,Math.round(photo.width*scale)),height:Math.max(1,Math.round(photo.height*scale))}
+}
 
 function columns(layout:Layout,row:Row) {
   let col=0
@@ -35,7 +41,7 @@ function paperRows(layout:Layout) {
     if (parts.every(part=>part.length<=15)) return [row]
     return Array.from({length:Math.ceil(Math.max(...parts.map(p=>p.length))/15)},(_,i)=>({
       ...row,cells:row.cells.map((c,j)=>({
-        ...c,number:i?undefined:c.number,formula:i?undefined:c.formula,
+        ...c,photo:i?undefined:c.photo,number:i?undefined:c.number,formula:i?undefined:c.formula,
         text:parts[j].slice(i*15,i*15+15).join('\n') || (row.kind==='spec' && j===0?'规格与配置（续）':''),
       }))
     }))
@@ -53,6 +59,7 @@ export async function excel(layout:Layout) {
   const rows=paperRows(layout)
   const head=rows.findIndex(row=>row.kind==='head')
   if (head>=0 && layout.rows[3]?.kind==='head') sheet.pageSetup.printTitlesRow=(head+1)+':'+(head+1)
+  const imageIds=new Map<string,number>()
   rows.forEach((row,index)=>{
     const r=index+1
     let height=row.kind==='title'?44:30
@@ -71,13 +78,29 @@ export async function excel(layout:Layout) {
       const count=wrap(cell.text,width*1.05,s=>s.replace(/[\u0100-\uffff]/g,'xx').length).length
       height=Math.max(height,count*20+12)
     }
+    const photo=row.cells[0].photo
+    if(photo) {
+      height=Math.max(height,135)
+      const target=sheet.getCell(r,1)
+      target.alignment={horizontal:'center',vertical:'bottom'}
+      const id=imageIds.get(photo.model)??book.addImage({base64:photo.image,extension:'jpeg'})
+      imageIds.set(photo.model,id)
+      const box=layout.widths.slice(0,row.cells[0].span).reduce((sum,w)=>sum+w*1.32*7,0)
+      const ext=fit(photo,box-40,142)
+      // ExcelJS stores native offsets in EMUs. Locate the anchor inside the merged A:B cell.
+      const x=(box-ext.width)/2
+      const first=layout.widths[0]*1.32*7
+      const tl={col:0,row:index,nativeCol:x>=first?1:0,nativeRow:index,
+        nativeColOff:Math.round((x>=first?x-first:x)*9525),nativeRowOff:Math.round((height*4/3-20-ext.height)*9525/2)}
+      sheet.addImage(id,{tl,ext})
+    }
     sheet.getRow(r).height=Math.min(height,409)
   })
   return new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
 }
 
 export async function word(layout:Layout) {
-  const {Document,Table,TableRow,TableCell,Paragraph,TextRun,WidthType,AlignmentType,VerticalAlign,BorderStyle,TableLayoutType,Packer}=await import('docx')
+  const {Document,Table,TableRow,TableCell,Paragraph,TextRun,ImageRun,WidthType,AlignmentType,VerticalAlign,BorderStyle,TableLayoutType,Packer}=await import('docx')
   const total=10200
   const table=new Table({
     width:{size:total,type:WidthType.DXA},layout:TableLayoutType.FIXED,
@@ -91,11 +114,16 @@ export async function word(layout:Layout) {
           columnSpan:cell.span,width:{size:width*102,type:WidthType.DXA},
           verticalAlign:VerticalAlign.CENTER,shading:{fill:fill(row)},
           borders:{top:edge,bottom:edge,left:edge,right:edge},
-          children:cell.text.split('\n').map(text=>new Paragraph({
-            alignment:cell.left?AlignmentType.LEFT:AlignmentType.CENTER,
-            spacing:{before:20,after:20,line:285},
-            children:[new TextRun({text,font:'宋体',size:row.kind==='title'?34:19,bold:heading(row)})],
-          })),
+          children:[
+            ...(cell.photo?[new Paragraph({alignment:AlignmentType.CENTER,children:[
+              new ImageRun({type:'jpg',data:cell.photo.image,transformation:fit(cell.photo,width*6.8-16,120)}),
+            ]})]:[]),
+            ...cell.text.split('\n').map(text=>new Paragraph({
+              alignment:cell.left?AlignmentType.LEFT:AlignmentType.CENTER,
+              spacing:{before:20,after:20,line:285},
+              children:[new TextRun({text,font:'宋体',size:row.kind==='title'?34:19,bold:heading(row)})],
+            })),
+          ],
         })
       }),
     })),
@@ -109,6 +137,15 @@ export async function word(layout:Layout) {
 // Render the user's local CJK font without uploading document data or fetching fonts.
 export async function pdf(layout:Layout) {
   const {jsPDF}=await import('jspdf')
+  const images=new Map<string,HTMLImageElement>()
+  for(const {cells} of layout.rows) {
+    const photo=cells[0].photo
+    if(!photo||images.has(photo.model))continue
+    const image=new Image()
+    image.src=photo.image
+    await image.decode()
+    images.set(photo.model,image)
+  }
   const file=new jsPDF({unit:'pt',format:'a4',compress:true})
   const canvas=document.createElement('canvas')
   canvas.width=1785
@@ -133,7 +170,7 @@ export async function pdf(layout:Layout) {
     const data=columns(layout,row).map(({cell,width})=>({
       cell,width:width*5.35,lines:wrap(cell.text,width*5.35-8,s=>ctx.measureText(s).width),
     }))
-    const height=row.kind==='title'?42:Math.max(...data.map(c=>c.lines.length))*14+12
+    const height=row.kind==='title'?42:Math.max(row.cells[0].photo?120:0,Math.max(...data.map(c=>c.lines.length))*14+12)
     if(y+height>799) {
       page()
       if(layout.rows[3]?.kind==='head' && row.kind!=='head') draw(layout.rows[3])
@@ -151,7 +188,11 @@ export async function pdf(layout:Layout) {
       ctx.textAlign=cell.left?'left':'center'
       ctx.textBaseline='middle'
       ctx.fillStyle='#172839'
-      lines.forEach((t,i)=>ctx.fillText(t,x+(cell.left?4:width/2),y+height/2+(i-(lines.length-1)/2)*14))
+      if(cell.photo) {
+        const size=fit(cell.photo,width-16,94)
+        ctx.drawImage(images.get(cell.photo.model)!,x+(width-size.width)/2,y+(height-16-size.height)/2,size.width,size.height)
+      }
+      lines.forEach((t,i)=>ctx.fillText(t,x+(cell.left?4:width/2),y+(cell.photo?height-10:height/2)+(i-(lines.length-1)/2)*14))
       x+=width
     }
     y+=height

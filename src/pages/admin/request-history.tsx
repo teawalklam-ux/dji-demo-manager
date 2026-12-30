@@ -239,7 +239,7 @@ export function RequestHistoryPage() {
                       <TableCell><Badge className={typeInfo.color}>{typeInfo.label}</Badge></TableCell>
                       <TableCell>
                         <span className="whitespace-nowrap">
-                          {formatDate(request.expected_borrow_date)} – {formatDate(request.expected_return_date)}
+                          <time dateTime={request.expected_borrow_date || undefined}>{formatDate(request.expected_borrow_date)}</time> – <time dateTime={request.expected_return_date || undefined}>{formatDate(request.expected_return_date)}</time>
                         </span>
                       </TableCell>
                       <TableCell><RequestStatusBadge request={request} /></TableCell>
@@ -284,7 +284,7 @@ export function RequestHistoryPage() {
                     <div>
                       <p className="text-muted-foreground">借用区间</p>
                       <p className="mt-1 tabular-nums">
-                        {formatDate(request.expected_borrow_date)} – {formatDate(request.expected_return_date)}
+                        <time dateTime={request.expected_borrow_date || undefined}>{formatDate(request.expected_borrow_date)}</time> – <time dateTime={request.expected_return_date || undefined}>{formatDate(request.expected_return_date)}</time>
                       </p>
                     </div>
                   </div>

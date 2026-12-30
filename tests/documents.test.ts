@@ -6,6 +6,7 @@ import * as X from 'xlsx'
 import {emptyCompany,emptyCatalog,moveLine} from '../src/pages/documents/catalog.ts'
 import {readPrices} from '../src/pages/documents/import.ts'
 import {layout,templates,chineseAmount,validUntil,termPresets,type Draft,type Template} from '../src/pages/documents/templates.ts'
+import {photoKey} from '../src/pages/documents/photos.ts'
 import {excel,word} from '../src/pages/documents/exports.ts'
 
 const items=['A','B','C'].map((name,i)=>({
@@ -52,6 +53,16 @@ test('quote validity uses calendar months with month-end clamping',()=>{
   assert.equal(validUntil('','3m'),'')
 })
 
+test('main product images match SKU variants without swallowing accessories or service plans',()=>{
+  assert.equal(photoKey('DJI Matrice 4D 手飞套装（中国版）SP Plus +'),photoKey('M4D套装'))
+  assert.equal(photoKey('DJI Matrice 5TD (含O4地面站(中国版)) SP Plus'),'m5td')
+  assert.equal(photoKey('DJI AS2D 喊话器 + DJI Matrice 5TD安装支架'),'as2d喊话器')
+  assert.equal(photoKey('DJI Matrice 4TD（中国版）SP Plus'),'m4td')
+  for(const n of ['Matrice 4D 系列电池','DJI Care（M4D）','M4D保养服务','M4T','M4TD','M4D 系列 240W 充电管家'])
+    assert.notEqual(photoKey(n),'m4d')
+  assert.notEqual(photoKey('大疆机场 3 车载云台固定装置'),photoKey('大疆机场 3（中国版）SP Plus'))
+})
+
 test('locked rows, amounts and native files for every template',async()=>{
   const locked=new Set(['B'])
   assert.deepEqual(moveLine(items,'A','C',locked).map(p=>p.name),['C','B','A'])
@@ -60,12 +71,16 @@ test('locked rows, amounts and native files for every template',async()=>{
   for(const type of Object.keys(templates) as Template[]) {
     const draft:Draft={type,customer:'采购单位',company:{...emptyCompany,name:'公司',account:'private-account'},bank:false,
       date:'2026-12-30',agent:'演示人员',contact:'联系人',phone:'',mobile:'',service:'委托事项',terms:termPresets.police,validity:'3m',lines:items}
-    const grid=layout(draft)
+    const photo={model:'a',image:'data:image/jpeg;base64,/9j/AA==',width:160,height:90,source:'test'}
+    const grid=layout(draft,new Map([['a',photo]]))
+    assert.equal(grid.rows.flatMap(r=>r.cells).filter(c=>c.photo).length,type==='detailed'?1:0)
     for(const row of grid.rows) assert.equal(row.cells.reduce((s,c)=>s+(c.span||1),0),grid.widths.length)
     assert.doesNotMatch(JSON.stringify(grid),/private-account/)
     if(type==='acceptance')assert.doesNotMatch(JSON.stringify(grid),/单价|小计|总价|6\.14/)
     else assert.match(JSON.stringify(grid),/6\.14/)
-    const x=X.read(await (await excel(grid)).arrayBuffer())
+    const x=X.read(await (await excel(grid)).arrayBuffer(),{bookFiles:true})
+    const media=(book:unknown)=>Object.keys((book as {files:object}).files).filter(f=>/\/media\/.*\.jpe?g/.test(f))
+    assert.equal(media(x).length,type==='detailed'?1:0)
     assert.equal(x.SheetNames.length,1)
     const values=Object.values(x.Sheets['单据'])
     if(['simple','detailed','police'].includes(type)) {
@@ -76,6 +91,7 @@ test('locked rows, amounts and native files for every template',async()=>{
     if(!['acceptance','mandate'].includes(type))assert.ok(values.some(c=>c.f && c.v===6.14))
     const doc=await word(grid)
     assert.ok(doc.size>2000)
+    assert.equal(Buffer.from(await doc.arrayBuffer()).includes(Buffer.from('word/media/')),type==='detailed')
   }
 })
 
@@ -84,6 +100,8 @@ test('documents RLS gates shared data, personal presets, delegation and revocati
   try {
     await db.exec("create role anon; create role authenticated; create schema auth; grant usage on schema auth to authenticated; create function auth.uid() returns uuid language sql stable as $$select current_setting('request.jwt.claim.sub')::uuid$$; create table profiles(id uuid primary key,role text,status text);grant select on profiles to authenticated;")
     await db.exec(readFileSync('supabase/migrations/20261230000100_sales_documents.sql','utf8'))
+    await db.exec(readFileSync('supabase/migrations/20261230000200_document_images.sql','utf8'))
+    const images=async()=> (await db.query('select model from document_images')).rows.length
     const id=(i:number)=>'00000000-0000-0000-0000-00000000000'+i
     const login=async(i:number)=>{
       await db.exec('reset role')
@@ -94,29 +112,40 @@ test('documents RLS gates shared data, personal presets, delegation and revocati
     const read=async()=> (await db.query('select * from document_catalog')).rows.length
     await login(0)
     assert.equal(await read(),0)
+    assert.equal(await images(),0)
     await assert.rejects(db.query('insert into document_access values ($1)',[id(0)]))
     await login(1)
+    await db.exec("insert into document_images values ('a','data:image/jpeg;base64,/9j/AA==',160,90,'test')")
+    assert.equal(await images(),1)
+    await assert.rejects(db.exec("update document_images set image='https://public.invalid/file'"))
     assert.equal((await db.query('update document_catalog set revision=1 returning revision')).rows.length,1)
     await assert.rejects(db.query('insert into document_access values ($1)',[id(0)]))
     await login(2)
     await db.query('insert into document_access values ($1)',[id(0)])
     await login(0)
     assert.equal(await read(),1)
+    assert.equal(await images(),1)
+    assert.equal((await db.query("update document_images set source='denied' returning model")).rows.length,0)
+    await assert.rejects(db.exec("insert into document_images values ('b','data:image/jpeg;base64,/9j/AA==',160,90,'test')"))
     await db.query("insert into document_presets values ($1,'{}')",[id(0)])
     assert.equal((await db.query('update document_catalog set revision=2 returning revision')).rows.length,0)
     await login(3)
     assert.equal(await read(),0)
+    assert.equal(await images(),0)
     await login(2)
     assert.equal((await db.query('select * from document_presets')).rows.length,0)
     await db.exec("reset role;update profiles set status='disabled' where role='user'")
     await login(0)
     assert.equal(await read(),0)
+    assert.equal(await images(),0)
     await db.exec("reset role;update profiles set status='active'")
     await login(2)
     await db.exec('delete from document_access')
     await login(0)
     assert.equal(await read(),0)
+    assert.equal(await images(),0)
     await db.exec('reset role;set role anon')
     await assert.rejects(db.exec('select * from document_catalog'))
+    await assert.rejects(db.exec('select * from document_images'))
   } finally { await db.close() }
 })

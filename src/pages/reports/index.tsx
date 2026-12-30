@@ -121,7 +121,7 @@ export function ReportsPage() {
           <CardTitle>筛选条件</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 [&_[data-slot=select-trigger]]:w-full">
             <div className="space-y-2">
               <label className="text-sm font-medium">报表类型</label>
               <Select value={reportType} onValueChange={v => { setReportType(v as ReportType); setStatusFilter('') }}>
@@ -162,7 +162,7 @@ export function ReportsPage() {
               </Select>
             </div>
           </div>
-          <div className="flex items-center gap-3 mt-4">
+          <div className="mt-4 flex flex-wrap items-center gap-2 [&>button]:grow sm:[&>button]:grow-0">
             <Button onClick={handlePreview} disabled={loading}>
               {loading ? <Spinner className="size-4 mr-2" /> : <Search className="size-4 mr-2" />}
               预览数据

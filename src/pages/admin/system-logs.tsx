@@ -257,7 +257,7 @@ export function SystemLogsPage() {
         </div>
       </div>
 
-      <form className="hm-tool-rail grid gap-3 py-4 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1fr)_10rem_10rem_10.5rem_10.5rem_auto]" onSubmit={applyFilters}>
+      <form className="hm-tool-rail grid gap-3 py-4 sm:grid-cols-2 2xl:grid-cols-[minmax(14rem,1fr)_10rem_10rem_11rem_11rem_auto]" onSubmit={applyFilters}>
         <div>
           <label htmlFor="system-log-search" className="mb-1.5 block text-sm font-medium">事件或消息</label>
           <Input
@@ -295,7 +295,7 @@ export function SystemLogsPage() {
           <label htmlFor="system-log-to" className="mb-1.5 block text-sm font-medium">结束日期</label>
           <Input id="system-log-to" type="date" value={dateToInput} onChange={(event) => setDateToInput(event.target.value)} />
         </div>
-        <div className="flex items-end gap-2 sm:col-span-2 xl:col-span-1">
+        <div className="flex items-end gap-2 sm:col-span-2 2xl:col-span-1">
           <Button type="submit" className="flex-1 xl:flex-none"><Search className="mr-2 size-4" />筛选</Button>
           <Button type="button" variant="ghost" onClick={clearFilters}>重置</Button>
         </div>

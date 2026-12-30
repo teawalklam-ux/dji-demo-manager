@@ -339,11 +339,11 @@ export function UsersPage() {
       </div>
 
       {/* Tab 切换 */}
-      <div className="flex gap-1 border-b">
+      <div className="flex flex-wrap gap-1 border-b">
         {tabs.map(tab => (
           <button
             key={tab.key}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`flex-1 border-b-2 px-1 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-4 ${
               activeTab === tab.key
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'

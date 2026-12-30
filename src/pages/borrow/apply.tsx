@@ -1,3 +1,4 @@
+import { format } from 'date-fns'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { settingsService } from '@/services/settings.service'
@@ -195,7 +196,7 @@ export function BorrowApply() {
         setSaveCustomer(false)
       } else {
         setItems(mergedAvailableItems)
-        const today = new Date().toLocaleDateString('en-CA')
+        const today = format(new Date(),'yyyy-MM-dd')
         setDefaultBorrowDays(globalSettings!.default_borrow_days)
         setExpectedBorrowDate(today)
         setExpectedReturnDate(defaultReturnDate(today, globalSettings!.default_borrow_days))
@@ -206,7 +207,7 @@ export function BorrowApply() {
           toast.error('该样机当前不可申请借用或转借')
         } else if (initialItem?.source_borrow_record_id) {
           setBorrowType('transfer')
-          setExpectedBorrowDate(new Date().toLocaleDateString('en-CA'))
+          setExpectedBorrowDate(format(new Date(),'yyyy-MM-dd'))
         }
       }
     } catch (error) {
@@ -262,7 +263,7 @@ export function BorrowApply() {
     if (loading || editingRequest) return
 
     if (borrowType === 'transfer') {
-      const today = new Date().toLocaleDateString('en-CA')
+      const today = format(new Date(),'yyyy-MM-dd')
       setExpectedBorrowDate(today)
       setSelectedItemIds((current) => current.filter((id) => {
         const item = items.find((candidate) => candidate.id === id)
@@ -696,7 +697,7 @@ export function BorrowApply() {
               <Input
                 id="borrowDate"
                 type="date"
-                min={new Date().toLocaleDateString('en-CA')}
+                min={format(new Date(),'yyyy-MM-dd')}
                 value={expectedBorrowDate}
                 onChange={(e) => {
                   setExpectedBorrowDate(e.target.value)
@@ -716,7 +717,7 @@ export function BorrowApply() {
               <Input
                 id="returnDate"
                 type="date"
-                min={expectedBorrowDate || new Date().toLocaleDateString('en-CA')}
+                min={expectedBorrowDate || format(new Date(),'yyyy-MM-dd')}
                 value={expectedReturnDate}
                 onChange={(e) => {
                   setReturnDateEdited(true)

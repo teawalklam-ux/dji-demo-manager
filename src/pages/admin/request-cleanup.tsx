@@ -132,7 +132,7 @@ export function RequestCleanupPage() {
                       </div>
                       <div>
                         <span className="text-muted-foreground">申请时间：</span>
-                        {formatDate(request.created_at)}
+                        <time dateTime={request.created_at || undefined}>{formatDate(request.created_at)}</time>
                       </div>
                       <div className="sm:col-span-2">
                         <span className="text-muted-foreground">样机：</span>

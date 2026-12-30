@@ -370,7 +370,7 @@ export function AppLayout() {
         <main className="min-w-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8 xl:p-10">
           <Outlet />
         </main>
-        <div className="select-none px-4 py-1 text-right text-[10px] text-muted-foreground/50">
+        <div className="select-none px-4 pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))] text-right text-[10px] text-muted-foreground/50">
           v{APP_VERSION}
         </div>
       </div>

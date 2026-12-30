@@ -1,3 +1,4 @@
+import type { Photo } from './photos'
 import { supabase } from '@/lib/supabase'
 import { customerService } from '@/services/customer.service'
 import { catalogSchema, emptyCatalog, emptyPresets, presetsSchema, type Catalog, type Presets } from './catalog'
@@ -31,4 +32,23 @@ export async function updatePresets(id:string, presets:Presets) {
 export async function verifyRevision(revision:number) {
   const {data,error}=await supabase.from('document_catalog').select('revision').single()
   if(error || data.revision!==revision) throw new Error('权限或产品资料已变更，请刷新后重新核对')
+}
+
+export async function fetchPhotos(models:string[]) {
+  const found:Photo[]=[]
+  // Bound the encoded PostgREST URL even for long, non-ASCII SKU names.
+  for(let first=0;first<models.length;) {
+    const chunk=[models[first++]]
+    while(first<models.length && chunk.length<24 && encodeURIComponent([...chunk,models[first]].join(',')).length<4500)
+      chunk.push(models[first++])
+    const {data,error}=await supabase.from('document_images').select('model,image,width,height,source').in('model',chunk)
+    if(error)throw new Error('读取产品图片失败')
+    found.push(...data as Photo[])
+  }
+  return found
+}
+
+export async function savePhoto(photo:Photo) {
+  const {error}=await supabase.from('document_images').upsert(photo)
+  if(error)throw new Error('产品图未保存，请检查管理员权限后重试')
 }

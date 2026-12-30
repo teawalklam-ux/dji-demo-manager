@@ -13,11 +13,19 @@ async function login(page:Page,role:string,granted=false) {
   await page.addInitScript(user=>localStorage.setItem('sb-db-auth-token',JSON.stringify({
     user,access_token:'replace-local',refresh_token:'replace-local',expires_at:Math.floor(Date.now()/1000)+3600
   })),user)
+  const pictures=process.env.DOCUMENT_TEST_IMAGES?JSON.parse(readFileSync(process.env.DOCUMENT_TEST_IMAGES,'utf8')):[]
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url())
     if(url.hostname==='127.0.0.1') return route.continue()
     if(url.hostname!=='db.example.invalid') return route.abort()
     const table=url.pathname.split('/').pop()
+    if(table==='document_images'){
+      if(route.request().method()==='POST'){
+        pictures.push(route.request().postDataJSON())
+        return route.fulfill({status:201})
+      }
+      return route.fulfill({json:pictures})
+    }
     const json=table==='user'||table==='profiles'?user:table==='document_access'&&granted?[{user_id:user.id}]
       :table==='document_catalog'?{catalog,revision:1}:table==='user_customers'?[{customer_name:'测试采购单位',customer_contact:'示例'}]:[]
     return route.fulfill({json})
@@ -120,6 +128,7 @@ test('fill, drag, lock, reorder and issue three formats',async({page})=>{
   }
   await page.setViewportSize({width:1440,height:1050})
   await button('预览与导出').click()
+  if(process.env.DOCUMENT_TEST_IMAGES)await expect(page.getByRole('img',{name:'产品主图'})).toHaveCount(3)
   for(const [name,ext] of [['Word','docx'],['Excel','xlsx'],['PDF','pdf']]) {
     const waiting=page.waitForEvent('download',{timeout:25000})
     await button(name).click()
@@ -129,4 +138,86 @@ test('fill, drag, lock, reorder and issue three formats',async({page})=>{
     console.log('verified download',ext)
     if(process.env.DOCUMENT_EXPORT_DIR) await file.saveAs(process.env.DOCUMENT_EXPORT_DIR+'/test.'+ext)
   }
+})
+
+test('toggle individual SKUs, bulk selection, protected rows and photo upload',async({page})=>{
+  test.skip(!!process.env.DOCUMENT_TEST_DATA)
+  test.setTimeout(55000)
+  const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  await login(page,'admin')
+  await button('公安报价单').press('ArrowRight')
+  await expect(button('详细报价单')).toHaveAttribute('aria-pressed','true')
+  await button('填入 演示设备').click()
+  await button('锁定演示设备').click()
+  await button('取消选取 演示设备').click()
+  await expect(button('移除 演示设备')).toBeDisabled()
+  await button('解锁演示设备').click()
+  await button('取消选取 演示设备').click()
+  await expect(page.locator('[data-product]')).toHaveCount(0)
+  await button('填入 大疆机场 4 组合').click()
+  const dialog=page.getByRole('dialog')
+  const master=dialog.getByRole('checkbox').first()
+  await expect(master).toBeChecked()
+  await master.click()
+  await expect(dialog.getByRole('button',{name:/加入清单/})).toBeDisabled()
+  await dialog.getByRole('checkbox').nth(2).click()
+  await expect(master).toHaveJSProperty('indeterminate',true)
+  await master.click()
+  await expect(dialog.getByRole('checkbox',{checked:true})).toHaveCount(4)
+  await dialog.getByRole('button',{name:/加入清单/}).click()
+  await button('编辑演示设备').click()
+  await page.getByLabel('上传白底图').setInputFiles('src/assets/dji-demo-cube.png')
+  await button('保存主图').click()
+  await expect(page.getByText('更换白底图')).toBeVisible()
+  await button('预览与导出').click()
+  await expect(dialog.getByRole('img',{name:'产品主图'})).toHaveJSProperty('complete',true)
+  await page.keyboard.press('Escape')
+  await button('简易报价单').click()
+  await button('预览与导出').click()
+  await expect(dialog.getByRole('img')).toHaveCount(0)
+})
+
+test('phone library, safe action area and resizing back to desktop',async({page})=>{
+  test.skip(!!process.env.DOCUMENT_TEST_DATA)
+  test.setTimeout(85000)
+  await page.setViewportSize({width:375,height:730})
+  await login(page,'admin')
+  const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  await button('资料库').click()
+  const sheet=page.locator('.document-library-sheet')
+  await expect(sheet).toBeVisible()
+  await button('填入 演示设备').click()
+  await button('填入 演示配件').click()
+  await button('完成 · 已选 2').click()
+  await expect(sheet).not.toBeVisible()
+  await expect(page.locator('[data-product]')).toHaveCount(2)
+  for(const [width,height] of [[320,568],[390,844],[430,930],[844,390],[768,1024],[1024,768],[1366,768]]){
+    await page.setViewportSize({width,height})
+    await expect(button('资料库')).toHaveCount(width<1024?1:0)
+    const editor=page.locator('.document-editor')
+    await editor.evaluate(el=>el.scrollTop=el.scrollHeight)
+    await expect(button('预览与导出')).toBeInViewport({ratio:.98})
+    const area=await editor.boundingBox()
+    const action=await button('预览与导出').boundingBox()
+    expect(area!.y+area!.height).toBeLessThanOrEqual(action!.y)
+    expect(await editor.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    if(width<1024){
+      await button('资料库').click()
+      await expect(sheet).toBeVisible()
+      await expect(button('取消选取 演示设备')).toBeVisible()
+      await expect(sheet.locator('.document-results')).toBeInViewport()
+      await button('完成 · 已选 2').click()
+      await expect(sheet).not.toBeVisible()
+    }
+  }
+  await page.setViewportSize({width:375,height:740})
+  await button('资料库').click()
+  await button('填入 大疆机场 4 组合').click()
+  await expect(sheet).not.toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.getByRole('button',{name:/加入清单/}).click()
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  await button('预览与导出').click()
+  await expect(page.locator('.document-preview')).toBeVisible()
 })

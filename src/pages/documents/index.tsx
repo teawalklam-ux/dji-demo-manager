@@ -9,7 +9,11 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { bundleLines, moveLine, company, emptyCompany, mergeLines, price, total, type Catalog, type Line, type Presets } from './catalog'
 import { layout, templates, termPresets, validate, validQuantities, validityOptions, validUntil, type Draft, type Template, type Validity } from './templates'
-import { loadWorkspace, updateCatalog, updatePresets, verifyRevision, type Workspace } from './store'
+import { loadWorkspace, savePhoto, updateCatalog, updatePresets, verifyRevision, type Workspace } from './store'
+import { PillTabs } from './pill-tabs'
+import { usePhotos } from './use-photos'
+import { PhotoPanel } from './photo-panel'
+import { photoKey, type Photo, type Photos } from './photos'
 import './documents.css'
 import { Table, TableBody, TableRow, TableHeader, TableHead, TableCell } from '@/components/ui/table'
 import { ImportPanel, Library, type CardChoice, type Drag } from './library'
@@ -21,13 +25,13 @@ const companies={name:'公司名称',tax:'税号',phone:'公司电话',address:'
 const message=(e:unknown)=>toast.error(e instanceof Error && e.message.length<80?e.message:'操作失败，请检查输入并重试')
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})
 
-function Paper({draft}:{draft:Draft}) {
-  const sheet=layout(draft)
+function Paper({draft,photos}:{draft:Draft,photos:Photos}) {
+  const sheet=layout(draft,photos)
   return <div className="min-w-[592px] rounded-md bg-white p-4 text-slate-900 shadow-sm">
     <table className="w-full min-w-[560px] table-fixed border-collapse text-center text-xs leading-relaxed">
       <colgroup>{sheet.widths.map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
       <tbody>{sheet.rows.map((row,i)=><tr key={i} className={row.kind==='title'?'text-lg font-bold':row.kind==='head'||row.kind==='total'?'bg-slate-100 font-semibold':''}>
-        {row.cells.map((cell,j)=><td key={j} colSpan={cell.span} className={'whitespace-pre-wrap break-words px-1 py-2 '+(cell.left?'text-left ':'')+(['title','text'].includes(row.kind)?'':'border border-slate-400')}>{cell.text}</td>)}
+        {row.cells.map((cell,j)=><td key={j} colSpan={cell.span} className={'whitespace-pre-wrap break-words px-1 py-2 '+(cell.left?'text-left ':'')+(['title','text'].includes(row.kind)?'':'border border-slate-400')}>{cell.photo && <img src={cell.photo.image} alt="产品主图" className="mx-auto mb-1 h-28 w-full object-contain"/>}{cell.text}</td>)}
       </tr>)}</tbody>
     </table>
   </div>
@@ -56,7 +60,7 @@ function QuoteTerms({draft,change}:{draft:Draft,change:(patch:Partial<Draft>)=>v
           {Object.entries(validityOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      {expiry && <span className="text-xs tabular-nums text-muted-foreground">至 {expiry}</span>}
+      {expiry && <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">至 {expiry}</span>}
     </div>
     <div hidden={!open} id="document-terms" className="space-y-2 border-t py-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -124,6 +128,17 @@ function Editor({initial}:{initial:Workspace}) {
   const quote=['police','simple','detailed'].includes(d.type)
   const amount=total(d.lines)
   const missing=d.lines.filter(p=>!p.spec.trim()).length
+  const pictures=usePhotos(d.type==='detailed'?d.lines:[])
+  async function upload(photo:Photo) {
+    setBusy(true)
+    try {
+      await savePhoto(photo)
+      pictures.update(photo)
+      toast.success('已保存同型号共用的产品图')
+      return true
+    } catch(e){message(e);return false}
+    finally {setBusy(false)}
+  }
   function editLine(id:string,patch:Partial<Line>) {
     change({lines:d.lines.map(p=>p.id===id?{...p,...patch}:p)})
   }
@@ -169,7 +184,7 @@ function Editor({initial}:{initial:Workspace}) {
     try {
       await verifyRevision(revision)
       const {download}=await import('./exports')
-      await download(layout(d),format,d.customer+'-'+templates[d.type]+'-'+d.date)
+      await download(layout(d,pictures.photos),format,d.customer+'-'+templates[d.type]+'-'+d.date)
     } catch(e) { message(e) }
     finally { setBusy(false) }
   }
@@ -191,7 +206,14 @@ function Editor({initial}:{initial:Workspace}) {
     change({lines:mergeLines(d.lines,lines)})
     show(undefined)
   }
-  function choose(choice:CardChoice) {
+  function remove(id:string) {
+    if(locks.has(id))return toast.error('产品已锁定，请先解锁')
+    if(editing.has(id))setEditing(toggle(editing,id))
+    change({lines:d.lines.filter(l=>l.id!==id)})
+  }
+  const selectable=options.flatMap(({line})=>line&&!locks.has(line.id)?[line]:[])
+  const allPicked=!!selectable.length && picked.length===selectable.length
+  function choose(choice:CardChoice,mode:'click'|'drop'|'supplement'='click') {
     if(locks.has(choice.kind)) return toast.error('这张卡片已锁定，请先解锁')
     switch(choice.kind) {
       case 'company':
@@ -205,6 +227,7 @@ function Editor({initial}:{initial:Workspace}) {
         change({agent:choice.person.name,mobile:choice.person.phone})
         break
       case 'products': {
+        if(mode==='click' && d.lines.some(p=>p.id===choice.id))return remove(choice.id)
         const p=catalog.products.find(p=>p.id===choice.id)
         if(p) add([{...p,qty:1}])
         break
@@ -212,9 +235,9 @@ function Editor({initial}:{initial:Workspace}) {
       case 'bundle': {
         const items=choice.name?presets.bundles.find(b=>b.name===choice.name)?.items:catalog.dock
         if(!items)return
-        const opts=bundleLines(catalog,items)
+        const opts=bundleLines(catalog,items).filter(({item})=>mode!=='supplement'||!d.lines.some(p=>p.id===item.id))
         setOptions(opts)
-        setPicked(opts.flatMap(({line},i)=>line&&(choice.name||i<3)?[line]:[]))
+        setPicked(opts.flatMap(({line,item})=>line&&!locks.has(line.id)&&(choice.name||items.slice(0,3).includes(item))?[line]:[]))
         show('products')
         break
       }
@@ -236,7 +259,7 @@ function Editor({initial}:{initial:Workspace}) {
         e.preventDefault()
         e.stopPropagation()
         if(drag.kind==='row') change({lines:moveLine(d.lines,drag.id,key,locks)})
-        else choose(drag)
+        else choose(drag,'drop')
         setDrag(undefined)
         setOver('')
       },
@@ -296,13 +319,12 @@ function Editor({initial}:{initial:Workspace}) {
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 className="hm-page-title">报价与单据</h1>
-        <p className="mt-1 text-xs text-muted-foreground">{catalog.products.length ? catalog.products.length+' 个条目 · 资料版本 '+revision+' · 仅使用零售价' : '尚未导入产品资料'}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{catalog.products.length ? <><span>{catalog.products.length} 个条目 · 资料版本 {revision}</span> <span>仅使用零售价</span></> : '尚未导入产品资料'}</p>
       </div>
       {isAdmin && <Button variant="outline" onClick={()=>show('import')}><Database/>更新资料库</Button>}
     </header>
-    <nav aria-label="单据模板" className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/60 p-1 lg:grid-cols-6">
-      {(Object.keys(templates) as Template[]).map(t=><button key={t} aria-pressed={d.type===t} onClick={()=>selectTemplate(t)}
-        className="rounded-lg px-1 py-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm sm:text-sm">{templates[t]}</button>)}
+    <nav aria-label="单据模板" className="min-w-0">
+      <PillTabs labels={templates} value={d.type} change={selectTemplate}/>
     </nav>
 
     <div className="documents-columns grid items-start gap-4 lg:grid-cols-[minmax(265px,32%)_minmax(0,1fr)]">
@@ -322,7 +344,7 @@ function Editor({initial}:{initial:Workspace}) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">出具信息</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <Input aria-label="制单日期" className="h-10 w-40" type="date" value={d.date} onChange={e=>change({date:e.target.value})}/>
+            <Input aria-label="制单日期" className="h-10 w-44" type="date" value={d.date} onChange={e=>change({date:e.target.value})}/>
             {isAdmin && <Button size="sm" variant="outline" disabled={locks.has('company')} onClick={()=>{setCompanyIndex(catalog.companies.length);change({company:emptyCompany});show('company')}}><Building2/>新增公司</Button>}
             <Button size="sm" variant="ghost" aria-label="收起出具信息" aria-expanded={true} onClick={()=>setCollapsed(true)}>收起<ChevronUp/></Button>
           </div>
@@ -360,7 +382,7 @@ function Editor({initial}:{initial:Workspace}) {
           </header>
           {d.lines.some(p=>p.id===catalog.dock[0]?.id) && !d.lines.some(p=>p.id===catalog.dock[1]?.id) &&
             <Button variant="outline" size="sm" disabled={locks.has(catalog.dock[0].id)}
-              onClick={()=>{choose({kind:'bundle',name:''});setPicked(prev=>prev.filter(p=>!d.lines.some(l=>l.id===p.id)))}}>
+              onClick={()=>choose({kind:'bundle',name:''},'supplement')}>
               <PackagePlus/>补选机场 4 组合配件
             </Button>}
           {!d.lines.length ? <div className="mb-4 flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/25 px-4 py-8 text-center text-sm">
@@ -389,7 +411,7 @@ function Editor({initial}:{initial:Workspace}) {
                   <TableCell className="px-1 text-right font-semibold">{price(p.qty*p.cents)}</TableCell>
                   <TableCell className="px-0"><div className="flex justify-end">
                     {controls(p.id,p.name)}
-                    <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={'移除 '+p.name} onClick={()=>change({lines:d.lines.filter(l=>l.id!==p.id)})}><Trash2/></Button>
+                    <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={'移除 '+p.name} onClick={()=>remove(p.id)}><Trash2/></Button>
                   </div></TableCell>
                 </TableRow>
                 {editing.has(p.id) && <TableRow><TableCell colSpan={4} className="whitespace-normal bg-muted/30">
@@ -403,6 +425,8 @@ function Editor({initial}:{initial:Workspace}) {
                       <Field label="类别" value={p.category} edit={category=>editLine(p.id,{category})}/>
                       <Field label="单位" value={p.unit} edit={unit=>editLine(p.id,{unit})}/>
                     </div>
+                    {d.type==='detailed' && <PhotoPanel model={photoKey(p.name)} photo={pictures.photos.get(photoKey(p.name))}
+                      save={isAdmin?upload:undefined} disabled={busy||pictures.loading||pictures.failed}/>}
                     <label className="block">规格参数 / 服务说明<textarea className={area} rows={4} maxLength={4000} value={p.spec} onChange={e=>editLine(p.id,{spec:e.target.value})}/></label>
                     <Field label="备注 / 套装内容" value={p.note} edit={note=>editLine(p.id,{note})}/>
                     {isAdmin && <Button variant="outline" size="sm" disabled={busy} onClick={()=>saveLine(p)}>确认并保存到产品库</Button>}
@@ -419,10 +443,9 @@ function Editor({initial}:{initial:Workspace}) {
         </section>
         {quote && <QuoteTerms draft={d} change={change}/>}
       </div>
-    </div>
     <Sheet>
       <SheetTrigger asChild>
-        <Button className="document-preview-button fixed z-30 rounded-full px-5 shadow-lg" size="lg"><FileText/>预览与导出</Button>
+        <Button className="document-preview-button h-11 rounded-full px-3 shadow-md" size="lg"><FileText/>预览与导出</Button>
       </SheetTrigger>
       <SheetContent side="right" className="document-preview w-full gap-0 sm:max-w-[min(880px,95vw)]">
         <SheetHeader className="shrink-0 border-b bg-card pr-14">
@@ -430,13 +453,14 @@ function Editor({initial}:{initial:Workspace}) {
           <SheetDescription>共 {d.lines.length} 项，核对后可下载文件。{missing>0 && ['acceptance','detailed'].includes(d.type) && '有 '+missing+' 项缺少参数，导出时将留空。'}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-muted p-3 sm:p-5">
-          <Paper draft={d}/>
+          <Paper draft={d} photos={pictures.photos}/>
         </div>
         <div className="shrink-0 border-t bg-card px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {validate(d)?<p className="text-sm" role="alert">{validate(d)}</p>:actions}
+          {pictures.failed?<div role="alert">图片库读取失败 <Button variant="outline" onClick={pictures.retry}>重试</Button></div>:pictures.loading?<p role="status">正在匹配产品图…</p>:validate(d)?<p className="text-sm" role="alert">{validate(d)}</p>:actions}
         </div>
       </SheetContent>
     </Sheet>
+    </div>
     <Dialog open={!!modal} onOpenChange={open=>{if(!open && !busy)show(undefined)}}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
         <DialogTitle>{modal && modals[modal]}</DialogTitle>
@@ -445,16 +469,23 @@ function Editor({initial}:{initial:Workspace}) {
 
         {modal==='products' && <>
           <p className="text-sm text-muted-foreground">按需勾选配置，加入清单后可调整数量。金额按当前零售价计算。</p>
+          <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md bg-muted px-2 text-sm font-semibold">
+            <input type="checkbox" className="size-4 accent-primary" checked={allPicked} disabled={!selectable.length}
+              ref={node=>{if(node)node.indeterminate=picked.length>0&&!allPicked}}
+              onChange={()=>setPicked(allPicked?[]:selectable)}/>
+            {allPicked?'取消全选':'全选'}
+            <span className="ml-auto text-xs text-muted-foreground">已选 {picked.length} / {selectable.length}</span>
+          </label>
           {options.map(({item,line})=>{
             if(!line) return <p key={item.id} className="text-sm text-destructive">产品已移除，无法加入 {item.id}</p>
             const selected=picked.some(p=>p.id===item.id)
-            return <label key={item.id} className="flex min-h-11 cursor-pointer items-center gap-3 border-b pb-2 text-sm">
-              <input type="checkbox" className="size-4 shrink-0" checked={selected} onChange={()=>setPicked(selected?picked.filter(p=>p.id!==item.id):[...picked,line])}/>
-              <span className="flex-1">{line.name}<small className="block text-muted-foreground">{line.note}</small></span>
+            return <label key={item.id} className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 border-b pb-2 text-sm">
+              <input type="checkbox" className="size-4 shrink-0 accent-primary" disabled={locks.has(item.id)} checked={selected} onChange={()=>setPicked(selected?picked.filter(p=>p.id!==item.id):[...picked,line])}/>
+              <span className="min-w-20 flex-1 wrap-anywhere">{line.name}{locks.has(item.id)&&'（已锁定）'}<small className="block text-muted-foreground">{line.note}</small></span>
               <span>× {line.qty}</span><span className="tabular-nums">{price(line.qty*line.cents)}</span>
             </label>
           })}
-          <Button disabled={!picked.length} onClick={()=>add(picked)}>加入清单 ¥{price(total(picked))}</Button>
+          <Button disabled={!picked.length} onClick={()=>add(selectable.filter(line=>picked.some(p=>p.id===line.id)))}>加入清单 ¥{price(total(picked))}</Button>
         </>}
         {modal==='bundle' && <>
           <Field label="套装名称（同名覆盖）" value={bundle} edit={setBundle}/>

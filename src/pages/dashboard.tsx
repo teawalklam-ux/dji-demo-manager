@@ -512,7 +512,7 @@ export function Dashboard() {
                         <div className="text-sm text-muted-foreground">
                           {item?.name} ({item?.model})
                           <span className="mx-1">·</span>
-                          {request.expected_borrow_date && new Date(request.expected_borrow_date).toLocaleDateString('zh-CN')}
+                          {request.expected_borrow_date && <time>{new Date(request.expected_borrow_date).toLocaleDateString('zh-CN')}</time>}
                         </div>
                         <div className="flex items-center gap-2 pt-1">
                           <ApprovalActions record={record} onProcessed={refreshDashboardData} />
@@ -600,7 +600,7 @@ export function Dashboard() {
                     <div className="min-w-0">
                       <p className="font-medium">{item?.name || '-'}</p>
                       <p className="text-sm text-muted-foreground">
-                        {req.request_number} | {new Date(req.created_at).toLocaleDateString('zh-CN')}
+                        {req.request_number} | <time>{new Date(req.created_at).toLocaleDateString('zh-CN')}</time>
                       </p>
                     </div>
                     <Badge className={statusInfo?.color}>{statusInfo?.label || req.status}</Badge>
