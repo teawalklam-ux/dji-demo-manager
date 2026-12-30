@@ -3,9 +3,58 @@ import { normalize } from './catalog.ts'
 export type Photo = {model:string, image:string, width:number, height:number, source:string}
 export type Photos = Map<string,Photo>
 
+// Match whole normalized SKU names before stripping any kit suffix.
+// Similar accessory names and unverified variants keep their own image keys.
+const sharedPhotos = new Map<string,string>([
+  ['mavic3multispectral(中国版)+三电一管', 'mavic3multispectral(中国版)'],
+  ['t55农业无人飞机旗舰套装(rp)-大屏遥控器', 't55农业无人飞机标准套装(rp)-大屏遥控器'],
+  ['mavic4pro畅飞套装(djirc2,增强图传)', 'mavic4pro'],
+  ['mini5pro畅飞套装(djirc-n3)', 'mini5pro'],
+  ['neo2体感畅飞套装', 'neo2'],
+  ['neo2畅飞套装(仅飞行器)', 'neo2'],
+  ['neo2(仅飞行器)', 'neo2'],
+  ['avata360畅飞套装(djirc2,增强图传)', 'avata360(djirc2,增强图传)'],
+  ['avata360体感畅飞套装(cn)', 'avata360(djirc2,增强图传)'],
+  ['neo套装(全球版)', 'neo'],
+  ['neo体感畅飞套装', 'neo'],
+  ['litox1畅飞套装(djirc-n3)', 'litox1'],
+  ['litox1畅飞套装(djirc2)', 'litox1'],
+  ['litox1长续航畅飞套装(djirc2)', 'litox1'],
+  ['lito1畅飞套装(djirc-n3)', 'lito1'],
+  ['mavic3classic(djirc)(中国)', 'mavic3classic(仅飞行器)'],
+  ['mavic3pro(djirc)(北美)', 'mavic3pro畅飞套装(djirc)'],
+  ['mavic3pro(djirc)(中国)', 'mavic3pro畅飞套装(djirc)'],
+  ['air3畅飞套装(djirc-n2)', 'air3(djirc-n2)'],
+  ['air3s畅飞套装(djirc-n3)', 'air3s(djirc-n3)'],
+  ['flip畅飞套装(带屏遥控器)(全球)', 'flip(全球)'],
+  ['flip带屏遥控器版(全球)', 'flip(全球)'],
+  ['osmo360畅拍套装', 'osmo360'],
+  ['osmo360摩托车/山地车骑行套装', 'osmo360'],
+  ['osmo360畅玩套装', 'osmo360'],
+  ['osmo360人气套装', 'osmo360'],
+  ['osmonano(128gb)', 'osmonano(64gb)'],
+  ['osmonano随行套装', 'osmonano(64gb)'],
+  ['osmoaction6畅拍套装', 'osmoaction6'],
+  ['osmoaction6轻享套装', 'osmoaction6'],
+  ['osmoaction6拓展套装', 'osmoaction6'],
+  ['osmoaction6街拍套装礼盒', 'osmoaction6'],
+  ['osmoaction6街拍大师套装', 'osmoaction6'],
+  ['osmomobile8单机版', 'osmomobile8'],
+  ['osmomobile8pvlog套装', 'osmomobile8p'],
+  ['osmomobile9麦克风套装', 'osmomobile9'],
+  ['osmoaction5pro畅拍套装', 'osmoaction5pro'],
+  ['inspire3(基础版)', 'inspire3'],
+  ['rs3pro套装(全球)', 'rs3pro(全球版)'],
+  ['rs4pro套装(除阿联酋、台湾)', 'rs4pro(除阿联酋)'],
+  ['rs4pro套装(2026)', 'rs4pro(除阿联酋)'],
+  ['rs4套装(除阿联酋、台湾、中国大陆外)', 'rs4(除阿联酋、中国大陆外)'],
+])
+
 // Only strip a variant from the recognized main product, never from compatible accessories.
 export function photoKey(name:string) {
   const key=normalize(name).replace(/^dji/,'')
+  const shared=sharedPhotos.get(key)
+  if(shared)return shared
   const aircraft=key.match(/^(?:经纬)?(?:matrice|m)([345](?:td|[det])|30t?|350rtk|400)(?=$|\(|手飞套装|套装|spplus|机场\d套装)/)
   if(aircraft && !/保险|保养|care|服务|维修|关怀/.test(key))return 'm'+aircraft[1]
   const dock=key.match(/^大疆机场([234])(?=$|\(|套装|spplus)/)

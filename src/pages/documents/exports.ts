@@ -106,7 +106,7 @@ export async function word(layout:Layout) {
     width:{size:total,type:WidthType.DXA},layout:TableLayoutType.FIXED,
     columnWidths:layout.widths.map(w=>w*102),
     margins:{top:90,bottom:90,left:65,right:65},
-    rows:paperRows(layout).map(row=>new TableRow({
+    rows:paperRows(layout).map((row,index,rows)=>new TableRow({
       cantSplit:true,
       children:columns(layout,row).map(({cell,width})=>{
         const edge={style:bordered(row)?BorderStyle.SINGLE:BorderStyle.NIL,size:5,color:'8794A1'}
@@ -119,6 +119,7 @@ export async function word(layout:Layout) {
               new ImageRun({type:'jpg',data:cell.photo.image,transformation:fit(cell.photo,width*6.8-16,120)}),
             ]})]:[]),
             ...cell.text.split('\n').map(text=>new Paragraph({
+              keepNext:row.kind==='line' && !!rows[index+1]?.cells[0].photo,
               alignment:cell.left?AlignmentType.LEFT:AlignmentType.CENTER,
               spacing:{before:20,after:20,line:285},
               children:[new TextRun({text,font:'宋体',size:row.kind==='title'?34:19,bold:heading(row)})],
@@ -165,17 +166,23 @@ export async function pdf(layout:Layout) {
     ctx.textAlign='center'
     ctx.fillText(String(file.getNumberOfPages()),297,819)
   }
-  function draw(row:Row) {
+  function measure(row:Row) {
     ctx.font=font(row)
     const data=columns(layout,row).map(({cell,width})=>({
       cell,width:width*5.35,lines:wrap(cell.text,width*5.35-8,s=>ctx.measureText(s).width),
     }))
     const height=row.kind==='title'?42:Math.max(row.cells[0].photo?120:0,Math.max(...data.map(c=>c.lines.length))*14+12)
-    if(y+height>799) {
+    return {data,height}
+  }
+  function draw(row:Row,next?:Row) {
+    const {data,height}=measure(row)
+    // Keep the product name and its photo together at page boundaries.
+    const reserve=row.kind==='line' && next?.cells[0].photo ? measure(next).height : 0
+    if(y+height+reserve>799) {
       page()
       if(layout.rows[3]?.kind==='head' && row.kind!=='head') draw(layout.rows[3])
-      ctx.font=font(row)
     }
+    ctx.font=font(row)
     let x=30
     for (const {cell,width,lines} of data) {
       ctx.fillStyle='#'+fill(row)
@@ -198,7 +205,8 @@ export async function pdf(layout:Layout) {
     y+=height
   }
   page()
-  for (const row of paperRows(layout)) draw(row)
+  const rows=paperRows(layout)
+  rows.forEach((row,i)=>draw(row,rows[i+1]))
   flush()
   return file.output('blob')
 }

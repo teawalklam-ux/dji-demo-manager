@@ -63,6 +63,25 @@ test('main product images match SKU variants without swallowing accessories or s
   assert.notEqual(photoKey('大疆机场 3 车载云台固定装置'),photoKey('大疆机场 3（中国版）SP Plus'))
 })
 
+test('verified kits use the same main product image only on a full name match',()=>{
+  const pairs=[
+    ['Mavic 3 Multispectral（中国版）+三电一管','Mavic 3 Multispectral（中国版）'],
+    ['DJI Neo 2 体感畅飞套装','DJI Neo 2'],
+    ['DJI Mavic 3 Classic (DJI RC)（中国）','DJI Mavic 3 Classic （仅飞行器）'],
+    ['T55 农业无人飞机旗舰套装(RP)-大屏遥控器','T55 农业无人飞机标准套装(RP)-大屏遥控器'],
+    ['DJI OSMO NANO (128GB)','Osmo Nano (64GB)'],
+    ['Osmo Mobile 8P Vlog 套装','Osmo Mobile 8P'],
+    ['DJI RS 4 Pro 套装（2026）','DJI RS 4 Pro（除阿联酋）'],
+  ]
+  for(const [kit,base] of pairs) {
+    assert.equal(photoKey(kit),photoKey(base))
+    assert.notEqual(photoKey(kit+' 电池'),photoKey(base))
+  }
+  assert.notEqual(photoKey('DJI Mavic 3 Thermal Advanced（中国版）'),photoKey('Mavic 3 Multispectral（中国版）'))
+  assert.notEqual(photoKey('DJI Neo 2 双向充电管家'),photoKey('DJI Neo 2'))
+  assert.notEqual(photoKey('T55 农业无人飞机旗舰套装(RM)-迷你遥控器'),photoKey(pairs[3][1]))
+})
+
 test('locked rows, amounts and native files for every template',async()=>{
   const locked=new Set(['B'])
   assert.deepEqual(moveLine(items,'A','C',locked).map(p=>p.name),['C','B','A'])
