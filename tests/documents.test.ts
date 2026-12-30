@@ -5,7 +5,7 @@ import {PGlite} from '@electric-sql/pglite'
 import * as X from 'xlsx'
 import {emptyCompany,emptyCatalog,moveLine} from '../src/pages/documents/catalog.ts'
 import {readPrices} from '../src/pages/documents/import.ts'
-import {layout,templates,chineseAmount,type Draft,type Template} from '../src/pages/documents/templates.ts'
+import {layout,templates,chineseAmount,validUntil,termPresets,type Draft,type Template} from '../src/pages/documents/templates.ts'
 import {excel,word} from '../src/pages/documents/exports.ts'
 
 const items=['A','B','C'].map((name,i)=>({
@@ -45,6 +45,13 @@ test('only retail column can reach the catalog, missing sheet rejects replacemen
   assert.throws(()=>readPrices(bytes(),catalog),/缺少工作表/)
 })
 
+test('quote validity uses calendar months with month-end clamping',()=>{
+  assert.equal(validUntil('2026-11-30','3m'),'2027-02-28')
+  assert.equal(validUntil('2023-11-30','3m'),'2024-02-29')
+  assert.equal(validUntil('2026-12-31','7d'),'2027-01-07')
+  assert.equal(validUntil('','3m'),'')
+})
+
 test('locked rows, amounts and native files for every template',async()=>{
   const locked=new Set(['B'])
   assert.deepEqual(moveLine(items,'A','C',locked).map(p=>p.name),['C','B','A'])
@@ -52,7 +59,7 @@ test('locked rows, amounts and native files for every template',async()=>{
   assert.equal(chineseAmount(10001000206),'壹亿零壹万零贰元零陆分')
   for(const type of Object.keys(templates) as Template[]) {
     const draft:Draft={type,customer:'采购单位',company:{...emptyCompany,name:'公司',account:'private-account'},bank:false,
-      date:'2026-12-30',agent:'演示人员',contact:'联系人',phone:'',mobile:'',service:'委托事项',terms:'',lines:items}
+      date:'2026-12-30',agent:'演示人员',contact:'联系人',phone:'',mobile:'',service:'委托事项',terms:termPresets.police,validity:'3m',lines:items}
     const grid=layout(draft)
     for(const row of grid.rows) assert.equal(row.cells.reduce((s,c)=>s+(c.span||1),0),grid.widths.length)
     assert.doesNotMatch(JSON.stringify(grid),/private-account/)
@@ -61,6 +68,10 @@ test('locked rows, amounts and native files for every template',async()=>{
     const x=X.read(await (await excel(grid)).arrayBuffer())
     assert.equal(x.SheetNames.length,1)
     const values=Object.values(x.Sheets['单据'])
+    if(['simple','detailed','police'].includes(type)) {
+      assert.ok(values.some(c=>c.v==='3. 交付方式：非实物交付'))
+      assert.ok(values.some(c=>c.v==='6. 报价有效期：3 个月（至 2027-03-30）'))
+    } else assert.doesNotMatch(JSON.stringify(grid),/报价有效期|对公转账/)
     if(type==='detailed')assert.equal(values.filter(c=>c.f?.startsWith('ROUND(C')).length,3)
     if(!['acceptance','mandate'].includes(type))assert.ok(values.some(c=>c.f && c.v===6.14))
     const doc=await word(grid)

@@ -90,7 +90,7 @@ export function Library({catalog,presets,apply,drag,selected}:{
   }
   const keyword=normalize(query)
   const results=cards.filter(c=>!keyword||normalize(c.title+' '+c.detail+' '+(c.extra??'')).includes(keyword))
-  return <aside className="hm-data-surface min-w-0 space-y-3 p-3 lg:sticky lg:top-3">
+  return <aside aria-label="资料库" className="document-library hm-data-surface min-w-0 space-y-3 p-3">
     <div className="flex items-center justify-between px-1">
       <h2 className="font-semibold">资料库</h2><span className="text-xs text-muted-foreground">点选或拖入单据</span>
     </div>
@@ -110,7 +110,7 @@ export function Library({catalog,presets,apply,drag,selected}:{
       </select>}
       <span>{results.length} 条</span>
     </div>
-    <div className="max-h-[37vh] space-y-2 overflow-y-auto p-0.5 lg:max-h-[max(280px,calc(100dvh-360px))]" key={tab+query+section}>
+    <div className="document-results max-h-[37vh] space-y-2 overflow-y-auto p-0.5" key={tab+query+section}>
       {results.slice(0,limit).map(({choice,title,detail,amount},i)=>{
         const Icon=icons[choice.kind]
         const active=choice.kind==='products'&&selected.includes(choice.id)

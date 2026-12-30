@@ -1,10 +1,25 @@
 import { price, total, type Company, type Line } from './catalog.ts'
+import { addDays, addMonths, format, isValid, parseISO } from 'date-fns'
 
 export const templates = {
   police:'公安报价单', detailed:'详细报价单', simple:'简易报价单',
   delivery:'送货单', acceptance:'交付验收单', mandate:'委托书',
 }
 export type Template = keyof typeof templates
+export const termPresets = {
+  police: ['以上报价为含税价格', '交货期：委托书签订后10个工作日内', '交付方式：非实物交付', '付款方式：对公转账'],
+  goods: ['以上报价为含税含运价格', '交货期：以大疆实际货期为准', '交付方式：顺丰快递', '付款方式：对公转账'],
+}
+export const validityOptions = {
+  '7d':'7 天', '15d':'15 天', '30d':'30 天', '1m':'1 个月', '2m':'2 个月', '3m':'3 个月', '6m':'6 个月', '12m':'12 个月',
+}
+export type Validity = keyof typeof validityOptions
+export function validUntil(date:string, duration:Validity) {
+  const start=parseISO(date)
+  if(!isValid(start)) return ''
+  const count=parseInt(duration,10)
+  return format(duration.endsWith('m')?addMonths(start,count):addDays(start,count),'yyyy-MM-dd')
+}
 export interface Draft {
   type: Template
   company: Company
@@ -14,7 +29,8 @@ export interface Draft {
   agent: string
   mobile: string
   date: string
-  terms: string
+  terms: string[]
+  validity: Validity
   service: string
   bank: boolean
   lines: Line[]
@@ -125,8 +141,10 @@ export function layout(d:Draft): Layout {
         full('甲方  '+customer+'\n收货人 ______________          收货时间 ____年__月__日','sign')
         full('乙方  '+company.name+'\n送货人 ______________          送货时间 ____年__月__日','sign')
       } else {
-        if(d.terms.trim()) full(d.terms.trim())
-        full('报价单位及联系人  '+company.name+'    '+actor)
+        const terms=d.terms.map(term=>term.trim()).filter(Boolean)
+        terms.push('报价单位及联系人：'+company.name+'    '+actor)
+        terms.push('报价有效期：'+validityOptions[d.validity]+'（至 '+validUntil(d.date,d.validity)+'）')
+        terms.forEach((term,i)=>full((i+1)+'. '+term))
       }
     }
   }

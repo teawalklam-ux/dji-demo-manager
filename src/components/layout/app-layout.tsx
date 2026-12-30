@@ -365,7 +365,7 @@ export function AppLayout() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <div className="flex min-w-0 flex-1 flex-col bg-background">
+      <div className={'flex min-w-0 flex-1 flex-col bg-background' + (location.pathname.startsWith('/documents') ? ' documents-shell' : '')}>
         <TopHeader />
         <main className="min-w-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8 xl:p-10">
           <Outlet />

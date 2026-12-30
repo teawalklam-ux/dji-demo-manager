@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useState, type ReactNode, type DragEvent } from 'react'
-import { Building2, Check, GripVertical, LockKeyhole, LockKeyholeOpen, Pencil, Database, Download, FileText, PackagePlus, Save, Trash2 } from 'lucide-react'
+import { Building2, Check, ChevronDown, ChevronUp, GripVertical, LockKeyhole, LockKeyholeOpen, Pencil, Database, Download, FileText, PackagePlus, Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { HaloLoader, PageLoader } from '@/components/ui/generative-loader'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { bundleLines, moveLine, company, emptyCompany, mergeLines, price, total, type Catalog, type Line, type Presets } from './catalog'
-import { layout, templates, validate, validQuantities, type Draft, type Layout, type Template } from './templates'
+import { layout, templates, termPresets, validate, validQuantities, validityOptions, validUntil, type Draft, type Template, type Validity } from './templates'
 import { loadWorkspace, updateCatalog, updatePresets, verifyRevision, type Workspace } from './store'
 import './documents.css'
 import { Table, TableBody, TableRow, TableHeader, TableHead, TableCell } from '@/components/ui/table'
@@ -15,13 +16,14 @@ import { ImportPanel, Library, type CardChoice, type Drag } from './library'
 
 const panel='hm-data-surface min-w-0 p-4 sm:p-5'
 const area='mt-1 w-full rounded-md border bg-background p-2 text-sm leading-6'
-const modals={import:'更新资料库',company:'公司资料',products:'选择产品与套装',preview:'核对单据',bundle:'保存常用套装'}
+const modals={import:'更新资料库',company:'公司资料',products:'选择产品与套装',bundle:'保存常用套装'}
 const companies={name:'公司名称',tax:'税号',phone:'公司电话',address:'地址',bank:'开户银行',account:'银行账号'}
 const message=(e:unknown)=>toast.error(e instanceof Error && e.message.length<80?e.message:'操作失败，请检查输入并重试')
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})
 
-function Paper({sheet}:{sheet:Layout}) {
-  return <div className="min-w-0 overflow-x-auto rounded-md bg-white p-4 text-slate-900 shadow-sm">
+function Paper({draft}:{draft:Draft}) {
+  const sheet=layout(draft)
+  return <div className="min-w-[592px] rounded-md bg-white p-4 text-slate-900 shadow-sm">
     <table className="w-full min-w-[560px] table-fixed border-collapse text-center text-xs leading-relaxed">
       <colgroup>{sheet.widths.map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
       <tbody>{sheet.rows.map((row,i)=><tr key={i} className={row.kind==='title'?'text-lg font-bold':row.kind==='head'||row.kind==='total'?'bg-slate-100 font-semibold':''}>
@@ -29,6 +31,51 @@ function Paper({sheet}:{sheet:Layout}) {
       </tr>)}</tbody>
     </table>
   </div>
+}
+
+function ContactStatus({label,value}:{label:string,value:string}) {
+  const filled=!!value.trim()
+  const status=label+(filled?'已填写':'未填写')
+  return <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground"
+    aria-label={status} title={filled?label+' · '+value:status} role="img">
+    <span className={'size-2.5 rounded-full ring-1 ring-black/10 '+(filled?'bg-emerald-500':'bg-yellow-400')}/>{label}
+  </span>
+}
+
+function QuoteTerms({draft,change}:{draft:Draft,change:(patch:Partial<Draft>)=>void}) {
+  const {terms,validity,date}=draft
+  const expiry=validUntil(date,validity)
+  const [open,setOpen]=useState(false)
+  return <section className="hm-data-surface px-4 sm:px-5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <Button size="sm" variant="ghost" className="-ml-2 mr-auto" aria-expanded={open} aria-controls="document-terms" onClick={()=>setOpen(!open)}>
+        报价条款 {open?<ChevronUp/>:<ChevronDown/>}
+      </Button>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">报价有效期
+        <select className="rounded-md border bg-card px-2 py-2 text-sm text-foreground" value={validity} onChange={e=>change({validity:e.target.value as Validity})}>
+          {Object.entries(validityOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      {expiry && <span className="text-xs tabular-nums text-muted-foreground">至 {expiry}</span>}
+    </div>
+    <div hidden={!open} id="document-terms" className="space-y-2 border-t py-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        套用条款
+        <Button size="sm" variant="outline" onClick={()=>change({terms:termPresets.police})}>非实物交付</Button>
+        <Button size="sm" variant="outline" onClick={()=>change({terms:termPresets.goods})}>实物配送</Button>
+      </div>
+      {terms.map((term,i)=><div className="flex items-center gap-2" key={i}>
+        <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">{i+1}.</span>
+        <Input aria-label={'第'+(i+1)+'条报价条款'} value={term} maxLength={300}
+          onChange={e=>change({terms:terms.map((t,j)=>j===i?e.target.value:t)})}/>
+        <Button aria-label={'删除第'+(i+1)+'条报价条款'} variant="ghost" size="icon-sm" onClick={()=>change({terms:terms.filter((_,j)=>j!==i)})}><Trash2/></Button>
+      </div>)}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Button size="sm" variant="ghost" onClick={()=>change({terms:[...terms,'']})}><Plus/>添加条款</Button>
+        报价单位、联系人及有效期自动附在末尾
+      </div>
+    </div>
+  </section>
 }
 
 function Field({label,value,edit,type='text',list}:{label:string,value:string,edit:(v:string)=>void,type?:string,list?:string}) {
@@ -59,16 +106,22 @@ function Editor({initial}:{initial:Workspace}) {
   const [busy,setBusy]=useState(false)
   const [bundle,setBundle]=useState('')
   const [companyIndex,setCompanyIndex]=useState(0)
+  const [collapsed,setCollapsed]=useState(false)
+  const [savedTerms,setSavedTerms]=useState<Partial<Record<Template,string[]>>>({})
   const [d,setDraft]=useState<Draft>({
     type:'police',company:catalog.companies[0]??emptyCompany,
     customer:'',contact:'',phone:'',agent:profile!.display_name,mobile:profile!.phone??'',
-    service:'',terms:'',bank:false,date:today(),lines:[],
+    service:'',terms:termPresets.police,validity:'3m',bank:false,date:today(),lines:[],
   })
   const change=(patch:Partial<Draft>)=>setDraft(prev=>({...prev,...patch}))
+  function selectTemplate(type:Template) {
+    if (type===d.type) return
+    setSavedTerms(prev=>({...prev,[d.type]:d.terms}))
+    change({type,terms:savedTerms[type]??(type==='police'?termPresets.police:termPresets.goods)})
+  }
   const clients=[...presets.clients,...initial.clients]
   const agents=[...presets.agents,{name:profile!.display_name,phone:profile!.phone??''}]
   const quote=['police','simple','detailed'].includes(d.type)
-  const sheet=layout(d)
   const amount=total(d.lines)
   const missing=d.lines.filter(p=>!p.spec.trim()).length
   function editLine(id:string,patch:Partial<Line>) {
@@ -116,7 +169,7 @@ function Editor({initial}:{initial:Workspace}) {
     try {
       await verifyRevision(revision)
       const {download}=await import('./exports')
-      await download(sheet,format,d.customer+'-'+templates[d.type]+'-'+d.date)
+      await download(layout(d),format,d.customer+'-'+templates[d.type]+'-'+d.date)
     } catch(e) { message(e) }
     finally { setBusy(false) }
   }
@@ -213,6 +266,19 @@ function Editor({initial}:{initial:Workspace}) {
         </button>}
     </div>
   }
+  function summary(key:'company'|'agent'|'customer',label:string,value:string) {
+    return <div {...dropTarget(key)} className="document-slot min-w-0 rounded-md px-1">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        {label}
+        {key==='customer' && <><ContactStatus label="联系人" value={d.contact}/><ContactStatus label="电话" value={d.phone}/></>}
+        {locks.has(key) && <LockKeyhole className="size-3 text-primary" aria-label="已锁定"/>}
+      </div>
+      <div className="mt-1 flex items-center gap-2 text-sm font-semibold">
+        <span className="truncate" title={value}>{value||'未填写'}</span>
+        {key==='agent' && <span className="shrink-0 font-normal tabular-nums">{d.mobile||'未填电话'}</span>}
+      </div>
+    </div>
+  }
   function shift(id:string,delta:number) {
     const free=d.lines.filter(p=>!locks.has(p.id))
     const target=free[free.findIndex(p=>p.id===id)+delta]
@@ -222,7 +288,7 @@ function Editor({initial}:{initial:Workspace}) {
     if(!bundle.trim() || !validQuantities(d.lines)) return toast.error('请检查名称、产品及数量')
     void remember({bundles:[{name:bundle.trim(),items:d.lines.map(p=>({id:p.id,qty:p.qty}))},...presets.bundles.filter(p=>p.name!==bundle.trim())]})
   }
-  const actions=<div className="flex flex-wrap gap-2">
+  const actions=<div className="flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:px-2">
     {(['docx','xlsx','pdf'] as const).map((format,i)=><Button key={format} variant={i===2?'default':'outline'} disabled={busy} onClick={()=>issue(format)}>
       {busy?<HaloLoader/>:<Download/>} {['Word','Excel','PDF'][i]}</Button>)}
   </div>
@@ -235,22 +301,30 @@ function Editor({initial}:{initial:Workspace}) {
       {isAdmin && <Button variant="outline" onClick={()=>show('import')}><Database/>更新资料库</Button>}
     </header>
     <nav aria-label="单据模板" className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/60 p-1 lg:grid-cols-6">
-      {(Object.keys(templates) as Template[]).map(t=><button key={t} aria-pressed={d.type===t} onClick={()=>change({type:t})}
+      {(Object.keys(templates) as Template[]).map(t=><button key={t} aria-pressed={d.type===t} onClick={()=>selectTemplate(t)}
         className="rounded-lg px-1 py-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm sm:text-sm">{templates[t]}</button>)}
     </nav>
 
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(265px,32%)_minmax(0,1fr)]">
+    <div className="documents-columns grid items-start gap-4 lg:grid-cols-[minmax(265px,32%)_minmax(0,1fr)]">
       <Library catalog={catalog} presets={{...presets,
         clients:clients.filter((c,i)=>clients.findIndex(x=>x.name===c.name)===i),
         agents:agents.filter((c,i)=>agents.findIndex(x=>x.name===c.name)===i)}}
         apply={choose} drag={v=>{setDrag(v);setOver('')}} selected={d.lines.map(p=>p.id)}/>
-      <div className="min-w-0 space-y-4">
-      <section className={panel+' space-y-3'}>
+      <div className="document-editor min-w-0 space-y-4" role="region" aria-label="单据编辑区">
+      {collapsed ? <section className="hm-data-surface flex items-center gap-2 px-3 py-3" aria-label="出具信息摘要">
+        <div className="document-summary grid min-w-0 flex-1 gap-3">
+          {summary('customer',d.type==='mandate'?'委托单位':'客户单位',d.customer)}
+          {summary('company','出具公司',d.company.name)}
+          {summary('agent',quote?'报价人':'经办人',d.agent)}
+        </div>
+        <Button variant="ghost" size="icon" title="展开出具信息" aria-label="展开出具信息" aria-expanded={false} onClick={()=>setCollapsed(false)}><ChevronDown/></Button>
+      </section> : <section className={panel+' space-y-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">出具信息</h2>
           <div className="flex flex-wrap items-center gap-2">
             <Input aria-label="制单日期" className="h-10 w-40" type="date" value={d.date} onChange={e=>change({date:e.target.value})}/>
             {isAdmin && <Button size="sm" variant="outline" disabled={locks.has('company')} onClick={()=>{setCompanyIndex(catalog.companies.length);change({company:emptyCompany});show('company')}}><Building2/>新增公司</Button>}
+            <Button size="sm" variant="ghost" aria-label="收起出具信息" aria-expanded={true} onClick={()=>setCollapsed(true)}>收起<ChevronUp/></Button>
           </div>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -273,15 +347,12 @@ function Editor({initial}:{initial:Workspace}) {
             {quote && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={d.bank} onChange={e=>change({bank:e.target.checked})}/>附公司税号与收款资料</label>}
           </div>
         </div>
-        {quote && <details>
-          <summary className="cursor-pointer py-2 text-sm font-medium text-primary">报价条款{d.terms?' · 已填写':''}</summary>
-          <textarea className={area} value={d.terms} rows={3} maxLength={1200} placeholder="税费、交货期、交付及付款方式等" onChange={e=>change({terms:e.target.value})}/>
-        </details>}
-        {d.type==='mandate' && <>
+      </section>}
+        {quote && <QuoteTerms draft={d} change={change}/>}
+        {d.type==='mandate' && <section className={panel}>
           <label className="block text-sm">委托服务内容<textarea className={area} value={d.service} rows={4} maxLength={1500} onChange={e=>change({service:e.target.value})}/></label>
           <Button variant="outline" size="sm" disabled={!d.lines.length} onClick={()=>change({service:d.lines.map(l=>l.name+' × '+l.qty+l.unit).join('\n')})}>从清单填入服务内容</Button>
-        </>}
-      </section>
+        </section>}
 
         <section {...dropTarget('products')} className={panel+' document-slot'}>
           <header className="flex flex-wrap items-center justify-between gap-2 pb-3">
@@ -347,18 +418,27 @@ function Editor({initial}:{initial:Workspace}) {
             <strong className="text-xl tabular-nums text-primary">¥ {price(amount)}</strong>
           </div>
         </section>
-        <section className={panel+' space-y-4'}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-semibold"><FileText className="size-4"/>{templates[d.type]}</h2>
-            <Button disabled={!d.lines.length} onClick={()=>show('preview')}>预览与导出</Button>
-          </div>
-          {validate(d) && <p className="text-xs text-muted-foreground">{validate(d)}</p>}
-          {!!d.lines.length && <div className="rounded-lg bg-muted p-2"><Paper sheet={sheet}/></div>}
-        </section>
       </div>
     </div>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button className="document-preview-button fixed z-30 rounded-full px-5 shadow-lg" size="lg"><FileText/>预览与导出</Button>
+      </SheetTrigger>
+      <SheetContent side="right" className="document-preview w-full gap-0 sm:max-w-[min(880px,95vw)]">
+        <SheetHeader className="shrink-0 border-b bg-card pr-14">
+          <SheetTitle>{templates[d.type]}预览</SheetTitle>
+          <SheetDescription>共 {d.lines.length} 项，核对后可下载文件。{missing>0 && ['acceptance','detailed'].includes(d.type) && '有 '+missing+' 项缺少参数，导出时将留空。'}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-muted p-3 sm:p-5">
+          <Paper draft={d}/>
+        </div>
+        <div className="shrink-0 border-t bg-card px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {validate(d)?<p className="text-sm" role="alert">{validate(d)}</p>:actions}
+        </div>
+      </SheetContent>
+    </Sheet>
     <Dialog open={!!modal} onOpenChange={open=>{if(!open && !busy)show(undefined)}}>
-      <DialogContent className={'max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto '+(modal==='preview'?'sm:max-w-4xl':'sm:max-w-2xl')} aria-describedby={undefined}>
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
         <DialogTitle>{modal && modals[modal]}</DialogTitle>
         {modal==='import' && isAdmin && (d.lines.length ? <p>请先导出当前单据并移除清单中的产品，避免混用两版价格。</p> :
           <ImportPanel catalog={catalog} save={c=>saveShared(c,locks.has('company')?{}:{company:c.companies[companyIndex]??emptyCompany})}/>)}
@@ -385,13 +465,6 @@ function Editor({initial}:{initial:Workspace}) {
           {Object.entries(companies).map(([key,label])=><Field key={key} label={label} value={d.company[key as keyof typeof companies]} edit={value=>change({company:{...d.company,[key]:value}})}/>)}
           <p className="text-sm">修改立即用于本单。{isAdmin?'保存后所有出单人均可使用。':''}</p>
           {isAdmin && <Button disabled={busy} onClick={saveCompany}>保存公司资料</Button>}
-        </>}
-        {modal==='preview' && <>
-          <p className="text-sm">请核对产品、单位、套装明细及联系人。{missing>0 && ['acceptance','detailed'].includes(d.type) && '有 '+missing+' 项缺少参数，导出时将留空。'}</p>
-          <Paper sheet={sheet}/>
-          <div className="sticky bottom-0 bg-background py-2">
-            {validate(d)?<p role="alert">{validate(d)}</p>:actions}
-          </div>
         </>}
       </DialogContent>
     </Dialog>
