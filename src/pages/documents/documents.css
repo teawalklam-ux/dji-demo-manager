@@ -18,6 +18,48 @@
   scroll-padding-block: .75rem;
 }
 .document-preview-button { grid-area: preview; justify-self: end; }
+.documents-page .document-save-contacts {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 13rem);
+  height: 2.75rem;
+  border-radius: 999px;
+  padding: 0;
+  transition: width .4s cubic-bezier(.2,.8,.2,1), background-color .25s, box-shadow .3s, transform .15s;
+}
+.document-save-contacts > span:first-child { transition: opacity .14s .2s; }
+.documents-page .document-save-contacts:not([data-phase="idle"]) {
+  width: 2.75rem;
+  opacity: 1;
+}
+.document-save-contacts:not([data-phase="idle"]) > span:first-child { opacity: 0; transition-delay: 0s; }
+.document-save-ring {
+  position: absolute;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  animation: document-save-spin .7s linear infinite, document-save-in .16s .14s both;
+}
+.documents-page .document-save-contacts[data-phase="done"] {
+  color: white;
+  background: #16965d;
+  box-shadow: 0 0 0 4px rgb(22 150 93 / 10%), 0 3px 16px rgb(22 150 93 / 30%);
+}
+.document-save-contacts path[pathLength] {
+  stroke-dasharray: 1;
+  animation: document-save-check .35s .08s ease-out both;
+}
+@keyframes document-save-spin { to { transform: rotate(1turn); } }
+@keyframes document-save-in { from { opacity: 0; } }
+@keyframes document-save-check { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .documents-page .document-save-contacts, .documents-page .document-save-contacts * {
+    animation: none;
+    transition: none;
+  }
+}
 .document-library-open { grid-area: open; }
 .document-library {
   display: flex;

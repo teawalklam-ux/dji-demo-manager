@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode, type DragEvent } from 'react'
-import { Building2, Check, ChevronDown, ChevronUp, GripVertical, LockKeyhole, LockKeyholeOpen, Pencil, Database, Download, FileText, PackagePlus, Plus, Save, Trash2 } from 'lucide-react'
+import { Building2, Check, ChevronDown, ChevronUp, GripVertical, LockKeyhole, LockKeyholeOpen, Pencil, Database, Download, FileText, PackagePlus, Plus, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { loadWorkspace, savePhoto, updateCatalog, updatePresets, verifyRevision,
 import { PillTabs } from './pill-tabs'
 import { usePhotos } from './use-photos'
 import { PhotoPanel } from './photo-panel'
+import { SaveContacts } from './save-contacts'
 import { photoKey, type Photo, type Photos } from './photos'
 import './documents.css'
 import { Table, TableBody, TableRow, TableHeader, TableHead, TableCell } from '@/components/ui/table'
@@ -20,7 +21,7 @@ import { ImportPanel, Library, type CardChoice, type Drag } from './library'
 
 const panel='hm-data-surface min-w-0 p-4 sm:p-5'
 const area='mt-1 w-full rounded-md border bg-background p-2 text-sm leading-6'
-const modals={import:'更新资料库',company:'公司资料',products:'选择产品与套装',bundle:'保存常用套装'}
+const modals={import:'更新资料库',company:'公司资料',products:'选择产品与套装',bundle:'保存常用套装',clear:'清空产品清单？'}
 const companies={name:'公司名称',tax:'税号',phone:'公司电话',address:'地址',bank:'开户银行',account:'银行账号'}
 const message=(e:unknown)=>toast.error(e instanceof Error && e.message.length<80?e.message:'操作失败，请检查输入并重试')
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})
@@ -104,11 +105,12 @@ export default function Documents() {
 }
 
 function Editor({initial}:{initial:Workspace}) {
-  const {profile,isAdmin}=useAuth()
+  const {profile,canManageDocumentLibrary:canManage}=useAuth()
   const [{catalog,revision,presets},setData]=useState(initial)
   const [modal,show]=useState<keyof typeof modals>()
   const [busy,setBusy]=useState(false)
   const [bundle,setBundle]=useState('')
+  const [cleared,setCleared]=useState<{lines:Line[],locked:string[]}>()
   const [companyIndex,setCompanyIndex]=useState(0)
   const [collapsed,setCollapsed]=useState(false)
   const [savedTerms,setSavedTerms]=useState<Partial<Record<Template,string[]>>>({})
@@ -130,6 +132,7 @@ function Editor({initial}:{initial:Workspace}) {
   const missing=d.lines.filter(p=>!p.spec.trim()).length
   const pictures=usePhotos(d.type==='detailed'?d.lines:[])
   async function upload(photo:Photo) {
+    if(!canManage)return false
     setBusy(true)
     try {
       await savePhoto(photo)
@@ -143,9 +146,11 @@ function Editor({initial}:{initial:Workspace}) {
     change({lines:d.lines.map(p=>p.id===id?{...p,...patch}:p)})
   }
   async function saveShared(next:Catalog,patch:Partial<Draft>={}) {
+    if(!canManage)return
     setBusy(true)
     try {
       await updateCatalog(next,revision)
+      setCleared(undefined)
       setData(prev=>({...prev,catalog:next,revision:revision+1}))
       change(patch)
       show(undefined)
@@ -159,9 +164,12 @@ function Editor({initial}:{initial:Workspace}) {
       const next={...presets,...patch}
       await updatePresets(profile!.id,next)
       setData(prev=>({...prev,presets:next}))
-      toast.success('已保存到我的常用资料')
-      show(undefined)
-    } catch(e) { message(e) }
+      if(patch.bundles) {
+        toast.success('已保存到我的常用资料')
+        show(undefined)
+      }
+      return true
+    } catch(e) { message(e);return false }
     finally { setBusy(false) }
   }
   function saveLine(line:Line) {
@@ -203,6 +211,7 @@ function Editor({initial}:{initial:Workspace}) {
   }
   function add(lines:Line[]) {
     if(lines.some(p=>locks.has(p.id))) return toast.error('清单中有相同的锁定产品，请先解锁或取消勾选')
+    setCleared(undefined)
     change({lines:mergeLines(d.lines,lines)})
     show(undefined)
   }
@@ -210,6 +219,25 @@ function Editor({initial}:{initial:Workspace}) {
     if(locks.has(id))return toast.error('产品已锁定，请先解锁')
     if(editing.has(id))setEditing(toggle(editing,id))
     change({lines:d.lines.filter(l=>l.id!==id)})
+  }
+  const lockedRows=d.lines.filter(p=>locks.has(p.id))
+  function clearLines() {
+    if(busy||!d.lines.length)return
+    if(lockedRows.length && modal!=='clear')return show('clear')
+    const ids=new Set(d.lines.map(p=>p.id))
+    setCleared({lines:d.lines,locked:lockedRows.map(p=>p.id)})
+    setLocks(new Set([...locks].filter(key=>!ids.has(key))))
+    setEditing(new Set([...editing].filter(key=>!ids.has(key))))
+    setPicked([])
+    setOptions([])
+    change({lines:[]})
+    show(undefined)
+  }
+  function restoreLines() {
+    if(busy||!cleared||d.lines.length)return
+    change({lines:cleared.lines})
+    setLocks(new Set([...locks,...cleared.locked]))
+    setCleared(undefined)
   }
   const selectable=options.flatMap(({line})=>line&&!locks.has(line.id)?[line]:[])
   const allPicked=!!selectable.length && picked.length===selectable.length
@@ -321,7 +349,7 @@ function Editor({initial}:{initial:Workspace}) {
         <h1 className="hm-page-title">报价与单据</h1>
         <p className="mt-1 text-xs text-muted-foreground">{catalog.products.length ? <><span>{catalog.products.length} 个条目 · 资料版本 {revision}</span> <span>仅使用零售价</span></> : '尚未导入产品资料'}</p>
       </div>
-      {isAdmin && <Button variant="outline" onClick={()=>show('import')}><Database/>更新资料库</Button>}
+      {canManage && <Button variant="outline" onClick={()=>show('import')}><Database/>更新资料库</Button>}
     </header>
     <nav aria-label="单据模板" className="min-w-0">
       <PillTabs labels={templates} value={d.type} change={selectTemplate}/>
@@ -345,7 +373,7 @@ function Editor({initial}:{initial:Workspace}) {
           <h2 className="font-semibold">出具信息</h2>
           <div className="flex flex-wrap items-center gap-2">
             <Input aria-label="制单日期" className="h-10 w-44" type="date" value={d.date} onChange={e=>change({date:e.target.value})}/>
-            {isAdmin && <Button size="sm" variant="outline" disabled={locks.has('company')} onClick={()=>{setCompanyIndex(catalog.companies.length);change({company:emptyCompany});show('company')}}><Building2/>新增公司</Button>}
+            {canManage && <Button size="sm" variant="outline" disabled={locks.has('company')} onClick={()=>{setCompanyIndex(catalog.companies.length);change({company:emptyCompany});show('company')}}><Building2/>新增公司</Button>}
             <Button size="sm" variant="ghost" aria-label="收起出具信息" aria-expanded={true} onClick={()=>setCollapsed(true)}>收起<ChevronUp/></Button>
           </div>
         </div>
@@ -362,10 +390,10 @@ function Editor({initial}:{initial:Workspace}) {
             <Field label="经办人电话" value={d.mobile} edit={mobile=>change({mobile})}/>
           </>)}
           <div className="flex flex-col justify-center gap-2">
-            <Button size="sm" variant="outline" disabled={busy||(!d.customer.trim()&&!d.agent.trim())} onClick={()=>remember({
+            <SaveContacts disabled={busy||(!d.customer.trim()&&!d.agent.trim())} save={()=>remember({
               clients:d.customer.trim()?[{name:d.customer.trim(),contact:d.contact,phone:d.phone},...presets.clients.filter(c=>c.name!==d.customer.trim())]:presets.clients,
               agents:d.agent.trim()?[{name:d.agent.trim(),phone:d.mobile},...presets.agents.filter(a=>a.name!==d.agent.trim())]:presets.agents,
-            })}><Save/>保存客户与经办人</Button>
+            })}/>
             {quote && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={d.bank} onChange={e=>change({bank:e.target.checked})}/>附公司税号与收款资料</label>}
           </div>
         </div>
@@ -378,7 +406,10 @@ function Editor({initial}:{initial:Workspace}) {
         <section {...dropTarget('products')} className={panel+' document-slot'}>
           <header className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <h2 className="font-semibold">产品清单 <span className="ml-1 text-sm text-muted-foreground">{d.lines.length}</span></h2>
-            {!!d.lines.length && <Button size="sm" variant="outline" onClick={()=>show('bundle')}>保存套装</Button>}
+            {d.lines.length>0 ? <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={clearLines}><Trash2/>清空清单</Button>
+              <Button size="sm" variant="outline" onClick={()=>show('bundle')}>保存套装</Button>
+            </div> : cleared && <Button size="sm" variant="outline" disabled={busy} onClick={restoreLines}><Undo2/>撤销清空</Button>}
           </header>
           {d.lines.some(p=>p.id===catalog.dock[0]?.id) && !d.lines.some(p=>p.id===catalog.dock[1]?.id) &&
             <Button variant="outline" size="sm" disabled={locks.has(catalog.dock[0].id)}
@@ -387,7 +418,7 @@ function Editor({initial}:{initial:Workspace}) {
             </Button>}
           {!d.lines.length ? <div className="mb-4 flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/25 px-4 py-8 text-center text-sm">
             <PackagePlus className="size-8 text-primary"/>
-            <p>{catalog.products.length?'点选或拖入产品和套装':isAdmin?'首次使用请先导入单据初始化资料':'请联系管理员导入产品资料'}</p>
+            <p>{catalog.products.length?'点选或拖入产品和套装':canManage?'首次使用请先导入单据初始化资料':'请联系管理员导入产品资料'}</p>
           </div> : <Table className="document-table">
             <TableHeader><TableRow><TableHead>产品 / 单价</TableHead><TableHead>数量</TableHead><TableHead className="text-right">小计（元）</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
             <TableBody>
@@ -426,10 +457,10 @@ function Editor({initial}:{initial:Workspace}) {
                       <Field label="单位" value={p.unit} edit={unit=>editLine(p.id,{unit})}/>
                     </div>
                     {d.type==='detailed' && <PhotoPanel model={photoKey(p.name)} photo={pictures.photos.get(photoKey(p.name))}
-                      save={isAdmin?upload:undefined} disabled={busy||pictures.loading||pictures.failed}/>}
+                      save={canManage?upload:undefined} disabled={busy||pictures.loading||pictures.failed}/>}
                     <label className="block">规格参数 / 服务说明<textarea className={area} rows={4} maxLength={4000} value={p.spec} onChange={e=>editLine(p.id,{spec:e.target.value})}/></label>
                     <Field label="备注 / 套装内容" value={p.note} edit={note=>editLine(p.id,{note})}/>
-                    {isAdmin && <Button variant="outline" size="sm" disabled={busy} onClick={()=>saveLine(p)}>确认并保存到产品库</Button>}
+                    {canManage && <Button variant="outline" size="sm" disabled={busy} onClick={()=>saveLine(p)}>确认并保存到产品库</Button>}
                   </div>
                 </TableCell></TableRow>}
               </Fragment>
@@ -464,7 +495,14 @@ function Editor({initial}:{initial:Workspace}) {
     <Dialog open={!!modal} onOpenChange={open=>{if(!open && !busy)show(undefined)}}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
         <DialogTitle>{modal && modals[modal]}</DialogTitle>
-        {modal==='import' && isAdmin && (d.lines.length ? <p>请先导出当前单据并移除清单中的产品，避免混用两版价格。</p> :
+        {modal==='clear' && <>
+          <p className="text-sm">共 {d.lines.length} 项产品，其中 {lockedRows.length} 项已锁定。清空后保留出具信息和报价条款。</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={()=>show(undefined)}>取消</Button>
+            <Button variant="destructive" disabled={busy} onClick={clearLines}>解锁并全部清空</Button>
+          </div>
+        </>}
+        {modal==='import' && canManage && (d.lines.length ? <p>请先导出当前单据，再点击产品清单旁的“清空清单”，避免混用两版价格。</p> :
           <ImportPanel catalog={catalog} save={c=>saveShared(c,locks.has('company')?{}:{company:c.companies[companyIndex]??emptyCompany})}/>)}
 
         {modal==='products' && <>
@@ -494,8 +532,8 @@ function Editor({initial}:{initial:Workspace}) {
         </>}
         {modal==='company' && <>
           {Object.entries(companies).map(([key,label])=><Field key={key} label={label} value={d.company[key as keyof typeof companies]} edit={value=>change({company:{...d.company,[key]:value}})}/>)}
-          <p className="text-sm">修改立即用于本单。{isAdmin?'保存后所有出单人均可使用。':''}</p>
-          {isAdmin && <Button disabled={busy} onClick={saveCompany}>保存公司资料</Button>}
+          <p className="text-sm">修改立即用于本单。{canManage?'保存后所有出单人均可使用。':''}</p>
+          {canManage && <Button disabled={busy} onClick={saveCompany}>保存公司资料</Button>}
         </>}
       </DialogContent>
     </Dialog>

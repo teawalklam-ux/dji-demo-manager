@@ -455,14 +455,16 @@ export function UsersPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          {isTargetSuperAdmin || user.role === 'admin' ? '随角色开通' :
+                          {isTargetSuperAdmin || user.role === 'admin' ? (
+                            <span className="text-xs text-muted-foreground">{user.status === 'active' ? '出单及更新资料库' : '已停用'}</span>
+                          ) :
                             documentUsers === null ? '不可用' :
                             <label className="inline-flex items-center gap-2">
                               <input type="checkbox" disabled={granting || user.status !== 'active'}
                                 aria-label={user.display_name + ' 报价与单据'}
                                 checked={documentUsers.includes(user.id)}
                                 onChange={event => toggleDocuments(user.id, event.target.checked)} />
-                              允许出单
+                              仅允许出单
                             </label>}
                         </TableCell>
                         <TableCell>

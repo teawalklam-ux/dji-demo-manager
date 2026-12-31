@@ -15,6 +15,7 @@ interface AuthContextType {
   hasRole: (role: UserRole) => boolean
   isAdmin: boolean
   canIssueDocuments: boolean
+  canManageDocumentLibrary: boolean
   isSuperAdmin: boolean
   isApprover: boolean
   isPendingApproval: boolean
@@ -228,12 +229,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAdmin = profile?.role === 'admin' || profile?.role === 'super_admin'
   const canIssueDocuments = !isDemoMode && profile?.status === 'active'
     && profile.id === user?.id && (isAdmin || documentUser === profile.id)
+  const canManageDocumentLibrary = canIssueDocuments && isAdmin
   const isApprover = profile?.role === 'approver' || isAdmin
   const isPendingApproval = profile?.status === 'pending_approval'
   const isDisabled = profile?.status === 'disabled'
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signInDemo, signUp, signOut, hasRole, isAdmin, canIssueDocuments, isSuperAdmin, isApprover, isPendingApproval, isDisabled, isDemoMode }}>
+    <AuthContext.Provider value={{ user, profile, loading, signIn, signInDemo, signUp, signOut, hasRole, isAdmin, canIssueDocuments, canManageDocumentLibrary, isSuperAdmin, isApprover, isPendingApproval, isDisabled, isDemoMode }}>
       {children}
     </AuthContext.Provider>
   )
