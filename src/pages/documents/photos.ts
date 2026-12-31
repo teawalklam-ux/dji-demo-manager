@@ -6,6 +6,8 @@ export type Photos = Map<string,Photo>
 // Match whole normalized SKU names before stripping any kit suffix.
 // Similar accessory names and unverified variants keep their own image keys.
 const sharedPhotos = new Map<string,string>([
+  ['o4地面站(单北斗)', 'o4地面站'],
+  ['d-rtk3bd中继站固定部署版', 'd-rtk3中继站固定部署'],
   ['mavic3multispectral(中国版)+三电一管', 'mavic3multispectral(中国版)'],
   ['t55农业无人飞机旗舰套装(rp)-大屏遥控器', 't55农业无人飞机标准套装(rp)-大屏遥控器'],
   ['mavic4pro畅飞套装(djirc2,增强图传)', 'mavic4pro'],
@@ -55,6 +57,11 @@ export function photoKey(name:string) {
   const key=normalize(name).replace(/^dji/,'')
   const shared=sharedPhotos.get(key)
   if(shared)return shared
+  // FC200 shares a photo per lifting system. FC100 also distinguishes the charger.
+  const fc200=key.match(/^(flycart200(?:标准吊运|旗舰空吊))套装\((?:rt充电站版|不含充发|充电器版|c12000)\)(?:单北斗)?$/)
+  if(fc200)return fc200[1]
+  const fc100=key.match(/^(flycart100(?:标准|旗舰)套装\(充电[站器]版\))单北斗$/)
+  if(fc100)return fc100[1]
   const aircraft=key.match(/^(?:经纬)?(?:matrice|m)([345](?:td|[det])|30t?|350rtk|400)(?=$|\(|手飞套装|套装|spplus|机场\d套装)/)
   if(aircraft && !/保险|保养|care|服务|维修|关怀/.test(key))return 'm'+aircraft[1]
   const dock=key.match(/^大疆机场([234])(?=$|\(|套装|spplus)/)

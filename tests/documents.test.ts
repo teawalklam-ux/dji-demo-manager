@@ -63,6 +63,29 @@ test('main product images match SKU variants without swallowing accessories or s
   assert.notEqual(photoKey('大疆机场 3 车载云台固定装置'),photoKey('大疆机场 3（中国版）SP Plus'))
 })
 
+test('transport kit photos keep lifting and power variants separate',()=>{
+  const keys=new Set<string>()
+  for(const kit of ['标准吊运','旗舰空吊']) {
+    for(const power of ['RT充电站版','不含充发','充电器版','C12000']) {
+      const name='DJI FlyCart 200 '+kit+'套装（'+power+'）'
+      keys.add(photoKey(name))
+      assert.equal(photoKey(name),photoKey('FlyCart 200 '+kit+'套装'))
+      assert.notEqual(photoKey(name),photoKey(name+' 电池'))
+    }
+  }
+  assert.equal(keys.size,2)
+  for(const kit of ['标准','旗舰']) for(const power of ['充电站版','充电器版']) {
+    const name='FlyCart 100 '+kit+'套装（'+power+'）'
+    keys.add(photoKey(name))
+    assert.equal(photoKey('DJI '+name),photoKey(name+'单北斗'))
+    assert.notEqual(photoKey(name),photoKey(name+'单北斗 保险'))
+  }
+  assert.equal(keys.size,6)
+  assert.equal(photoKey('DJI O4 地面站（单北斗）'),photoKey('DJI O4 地面站'))
+  assert.equal(photoKey('D-RTK 3 BD 中继站固定部署版'),photoKey('D-RTK 3 中继站固定部署套装'))
+  assert.notEqual(photoKey('DJI AL2 探照灯'),photoKey('DJI AL2D 探照灯'))
+})
+
 test('verified kits use the same main product image only on a full name match',()=>{
   const pairs=[
     ['Mavic 3 Multispectral（中国版）+三电一管','Mavic 3 Multispectral（中国版）'],
